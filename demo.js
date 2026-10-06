@@ -118,6 +118,8 @@ window.DemoAPI = (function () {
     const g = moves.filter((m) => m.fecha === today && m.tipo === 'Gasto').reduce((a, m) => a + m.importe, 0);
     return { gastadoHoy: g, gastadoMes: 62.4 + g, limite: 120.89, queda: 120.89 - 62.4 - g };
   }
+  let planCfg = { mochila: ['Portátil + cargador', 'iPad + lápiz', 'Apuntes, libreta y estuche', 'Agenda', 'Gafas', 'Ratón', 'Auriculares', 'Botella de agua', 'Cartera y llaves', 'Neceser'], gym: ['Ropa y zapatillas', 'Toalla + candado', 'Neceser y ropa de cambio', 'Snack pre/post y botella', 'Cascos', 'Reloj'], comida: ['Comida / tupper preparado'], ropa: ['Ropa de mañana elegida'] };
+  const planChecks = {};
   let citaN = 3;
   const citas = [{ id: 'c1', mine: true, titulo: 'Dentista', lugar: 'Clínica Sonrisa', notas: '', fecha: today, inicio: '12:30', fin: '13:15', todoDia: false },
     { id: '', mine: false, titulo: 'Reunión del TFG', lugar: 'Sala 2.04', notas: '', fecha: addD(2), inicio: '17:00', fin: '18:00', todoDia: false },
@@ -127,7 +129,7 @@ window.DemoAPI = (function () {
     const hs = habits();
     const act = hs.filter((h) => h.freq === 'Diario' && h.activo);
     const best = act.reduce((a, h) => (h.streak > a.streak ? h : a), { streak: 0, name: '' });
-    return {
+    return { nfc: { redes: 4, estudioMin: 75, dormir: '' }, estudiando: '',
       ok: true, fecha: fecha || today, dia: DIAS[wd], habits: hs, pct: act.filter((h) => h.done).length / act.length,
       failedYesterday: ['👣 Pasos'], bestStreak: { days: best.streak, name: best.name },
       identidad: 'Soy una persona sana que se cuida, entrena y estudia para sacar lo mejor de sí misma, y ahorra para su futuro.',
@@ -153,6 +155,23 @@ window.DemoAPI = (function () {
           sustituto: e[8], tecnica: e[9], last, record: e[7] == null ? null : e[7] + (k === 0 ? 2.5 : 0), sugerido: e[7] == null ? null : e[7] + (k === 0 ? e[6] : 0), hechas };
       }) };
   }
+  // Carrera (datos de ejemplo, genéricos)
+  let carN = 20;
+  const car = [
+    ['obj', { titulo: 'Prácticas de analista de datos', plazo: 'Corto plazo', nota: 'Aplicar con CV y un proyecto de portfolio.', estado: 'En preparación' }],
+    ['obj', { titulo: 'Prácticas en riesgo / datos', plazo: 'Largo plazo', nota: 'Junio del año que viene.', estado: 'En preparación' }],
+    ['ruta', { titulo: 'Terminar curso de estadística', fecha: '2026-11-09', hecho: false }],
+    ['ruta', { titulo: 'Curso de SQL', fecha: '2026-12-15', hecho: false }],
+    ['ruta', { titulo: 'Proyecto de portfolio', fecha: '2027-01-31', hecho: false }],
+    ['ruta', { titulo: 'Empezar un idioma nuevo', fecha: '2027-01-11', hecho: false, lock: 'SAS' }],
+    ['skill', { nombre: 'SQL', actual: 1, objetivo: 4 }], ['skill', { nombre: 'Python', actual: 2, objetivo: 4 }], ['skill', { nombre: 'Excel', actual: 2, objetivo: 4 }],
+    ['proy', { nombre: 'Dashboard de ventas', estado: 'Idea', skills: 'SQL, Python, dashboard', enlace: '' }],
+    ['oferta', { empresa: 'Empresa A', puesto: 'Data Analyst Intern', fecha: '2026-10-05', skills: 'SQL, Python, Excel, Power BI' }],
+    ['oferta', { empresa: 'Empresa B', puesto: 'Business Analyst', fecha: '2026-10-05', skills: 'Excel, PowerPoint, Inglés, SQL' }],
+    ['contacto', { nombre: 'Persona de ejemplo', empresa: 'Empresa A', dijo: 'Escríbeme en noviembre', fecha: '2026-10-01', seguimiento: '2026-11-02', estado: 'Pendiente' }],
+    ['idioma', { nombre: 'Inglés', nivel: 'C1', estado: 'Conseguido', nota: '' }], ['idioma', { nombre: 'Portugués', nivel: 'Básico', estado: 'Bloqueado', nota: '', lock: 'SAS' }],
+    ['cvadd', { texto: 'Certificado nuevo', hecho: false }]
+  ].map(([sec, d], k) => ({ sec, id: 'd' + (k + 1), d }));
   return function (action, p) {
     return new Promise((res) => setTimeout(() => {
       if (action === 'ping') return res(p.pin === '0000' ? { ok: true, nombre: 'Laura' } : { ok: false, badPin: true, error: 'PIN incorrecto (en la demo es 0000)' });
@@ -160,6 +179,15 @@ window.DemoAPI = (function () {
       if (action === 'addCita') { const ini = p.inicio || ''; let fin = p.fin || ''; if (ini && !fin) { const [h, m] = ini.split(':').map(Number); fin = String(h + 1).padStart(2, '0') + ':' + String(m).padStart(2, '0'); } citas.push({ id: 'c' + (++citaN), mine: true, titulo: p.titulo, lugar: p.lugar || '', notas: '', fecha: p.fecha, inicio: ini, fin: ini ? fin : '', todoDia: !ini }); return res({ ok: true, citas: citasOf(p.vista || today) }); }
       if (action === 'deleteCita') { const k = citas.findIndex((c) => c.id === p.id); if (k >= 0) citas.splice(k, 1); return res({ ok: true, citas: citasOf(p.vista || today) }); }
       if (action === 'citas') return res({ ok: true, citas: citasOf(p.fecha || today) });
+      if (action === 'plan') {
+        const f = p.fecha || addD(1);
+        return res({ ok: true, fecha: f, agenda: [{ inicio: '08:00', fin: '10:00', actividad: 'Tecnología Big Data II', tipo: 'Clase' }, { inicio: '10:00', fin: '12:00', actividad: 'Marketing y estrategia de ventas', tipo: 'Clase' }, { inicio: '16:00', fin: '19:30', actividad: 'Estudio (tarde larga)', tipo: 'Estudio' }, { inicio: '19:30', fin: '20:30', actividad: 'Gym · Pierna', tipo: 'Gym' }],
+          gym: { rutina: 'Pierna', ejercicios: 6 }, tareas: tareas.filter((t) => !t.hecha && t.fecha && t.fecha <= f), menu: [{ momento: 'Comida', receta: 'Bowl de pollo, arroz y verduras al horno' }],
+          cfg: planCfg, checks: Object.assign({}, planChecks[f] || {}), hecho: !!vals[5] });
+      }
+      if (action === 'planCheck') { const c = planChecks[p.fecha] = planChecks[p.fecha] || {}; if (p.value) c[p.key] = 1; else delete c[p.key]; return res({ ok: true, checks: c }); }
+      if (action === 'planConfig') { planCfg = p.cfg; return res({ ok: true, cfg: planCfg }); }
+      if (action === 'planDone') { vals[5] = true; return res(todayResp(today)); }
       if (action === 'setHabit') { vals[p.i] = p.value; return res(todayResp(p.fecha)); }
       if (action === 'setField') { if (p.field === 'curso') curso = p.value; return res(todayResp(p.fecha)); }
       if (action === 'meta') return res(meta());
@@ -231,7 +259,11 @@ window.DemoAPI = (function () {
       if (action === 'addModule') { mods.push({ row: modRow++, cert: p.cert, orden: mods.filter((m) => m.cert === p.cert).length + 1, nombre: p.nombre, objetivo: p.objetivo || '', hecho: false, fechaHecho: '', notas: p.notas || '' }); return res(est()); }
       if (action === 'updateModule') { const m = mods.find((x) => x.row === Number(p.row)); if (!m) return res({ ok: false, error: 'Ese módulo ya no existe' }); Object.assign(m, p.fields); if ('hecho' in p.fields) m.fechaHecho = p.fields.hecho ? today : ''; return res(est()); }
       if (action === 'deleteModule') { const k = mods.findIndex((x) => x.row === Number(p.row)); if (k >= 0) mods.splice(k, 1); return res(est()); }
+      if (action === 'carrera') return res(Object.assign({ ok: true, items: car.slice() }, est()));
+      if (action === 'carreraSave') { const x = car.find((y) => y.id === p.id); if (x) x.d = p.d; else car.push({ sec: p.sec, id: 'd' + (++carN), d: p.d }); return res(Object.assign({ ok: true, items: car.slice() }, est())); }
+      if (action === 'carreraDel') { const k = car.findIndex((y) => y.id === p.id); if (k >= 0) car.splice(k, 1); return res(Object.assign({ ok: true, items: car.slice() }, est())); }
       if (action === 'estudios') return res(est());
+      if (action === 'addTasks') { (p.items || []).forEach((x) => tareas.push({ row: tRow++, asignatura: x.asignatura || '', tarea: x.tarea, tipo: x.tipo, fecha: x.fecha || '', prioridad: x.prioridad, hecha: false, notas: '' })); return res({ ok: true, added: (p.items || []).length, tareas: tareas.slice() }); }
       if (action === 'addTask') { if (!String(p.tarea || '').trim()) return res({ ok: false, error: 'Escribe la tarea' }); const t = { row: tRow++, asignatura: p.asignatura || '', tarea: p.tarea, tipo: p.tipo, fecha: p.fecha || '', prioridad: p.prioridad, hecha: false, notas: p.notas || '' }; tareas.push(t); return res({ ok: true, row: t.row, tareas: tareas.slice() }); }
       if (action === 'updateTask') { const t = tareas.find((x) => x.row === Number(p.row)); if (!t) return res({ ok: false, error: 'Esa tarea ya no existe' }); Object.assign(t, p.fields); return res({ ok: true, tareas: tareas.slice() }); }
       if (action === 'deleteTask') { const k = tareas.findIndex((x) => x.row === Number(p.row)); if (k >= 0) tareas.splice(k, 1); return res({ ok: true, tareas: tareas.slice() }); }

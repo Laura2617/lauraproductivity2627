@@ -772,3 +772,17 @@ details.moment:not([open]) .section-title h2 { font-size: 18px; color: var(--mut
 .hxd i { aspect-ratio: 1; border-radius: 2px; background: var(--soft); max-height: 22px; }
 .hxd i.on { background: var(--blue); }
 .ok { color: var(--green); } .late { color: var(--coral); }
+/* v5.1 · Carrera con sub-pestañas */
+.carbody { display: flex; flex-direction: column; gap: 18px; }
+.nextstep { display: flex; flex-direction: column; gap: 4px; background: linear-gradient(135deg, var(--navy), var(--blue)); color: #fff; border: none; }
+.nextstep .kicker { color: rgba(255,255,255,.8); }
+.nextstep b { font-size: 19px; line-height: 1.25; }
+.nextstep .small { color: rgba(255,255,255,.85); }
+.dim2 .tname { color: var(--muted); }
+.rk { font-size: 14px; }
+details.fold > summary { list-style: none; cursor: pointer; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold .chev { width: 16px; height: 16px; transition: transform .2s; }
+details.fold[open] .chev { transform: rotate(90deg); }
+.carbody .cert { margin-top: -8px; }
+.nextstep .check { border-color: rgba(255,255,255,.8); background: transparent; flex-shrink: 0; }

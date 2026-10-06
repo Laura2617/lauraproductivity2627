@@ -3,7 +3,7 @@
   'use strict';
   const CFG = window.CONFIG || {};
   const DEMO = !CFG.API_URL;
-  const APP_VERSION = '5.0 · Uni, Carrera y Panel';
+  const APP_VERSION = '5.1 · Carrera por pestañas';
   const LS = { pin: 'l2627.pin', sound: 'l2627.sound', theme: 'l2627.theme' };
   const $ = (s, el) => (el || document).querySelector(s);
   const view = $('#view'), tabs = $('#tabs'), sheet = $('#sheet'), toastEl = $('#toast'), timerEl = $('#timer'), fab = $('#fab');
@@ -1487,7 +1487,7 @@
   // Objetivos, hoja de ruta, habilidades, certificaciones, proyectos, ofertas, contactos, idiomas y CV
   const CSEC = {
     obj: { t: 'Objetivo', f: [{ key: 'titulo', label: 'Objetivo', placeholder: 'Prácticas en…' }, { key: 'plazo', label: 'Plazo', type: 'chips', options: ['Corto plazo', 'Largo plazo'] }, { key: 'estado', label: 'Estado', type: 'chips', options: ['En preparación', 'Aplicado', 'Entrevista', 'Conseguido', 'Descartado'] }, { key: 'nota', label: 'Notas', type: 'textarea', rows: 3 }] },
-    ruta: { t: 'Hito', f: [{ key: 'titulo', label: 'Hito', placeholder: 'Terminar curso de SQL' }, { key: 'fecha', label: 'Fecha objetivo', type: 'date' }] },
+    ruta: { t: 'Paso del plan', f: [{ key: 'titulo', label: 'Paso', placeholder: 'Terminar curso de SQL' }, { key: 'fecha', label: 'Fecha objetivo', type: 'date' }, { key: 'fase', label: '¿Cuándo?', type: 'chips', options: [{ v: '', l: 'Normal' }, { v: 'tras', l: 'Tras SAS' }] }] },
     skill: { t: 'Habilidad', f: [{ key: 'nombre', label: 'Habilidad', placeholder: 'SQL, Python…' }, { key: 'actual', label: 'Nivel actual (0–5)', type: 'chips', options: ['0', '1', '2', '3', '4', '5'] }, { key: 'objetivo', label: 'Nivel objetivo', type: 'chips', options: ['1', '2', '3', '4', '5'] }] },
     proy: { t: 'Proyecto', f: [{ key: 'nombre', label: 'Proyecto' }, { key: 'estado', label: 'Estado', type: 'chips', options: ['Idea', 'En curso', 'Hecho'] }, { key: 'skills', label: 'Qué demuestra', placeholder: 'SQL, Python, dashboard…' }, { key: 'enlace', label: 'Enlace (GitHub, web…)', placeholder: 'https://' }] },
     oferta: { t: 'Oferta analizada', f: [{ key: 'empresa', label: 'Empresa' }, { key: 'puesto', label: 'Puesto' }, { key: 'fecha', label: 'Fecha', type: 'date' }, { key: 'skills', label: 'Qué piden (separado por comas)', type: 'textarea', rows: 3, placeholder: 'SQL, Python, Excel, Power BI…' }] },
@@ -1514,46 +1514,81 @@
   function renderCarrera() {
     if (!S.car) return;
     const hoy = todayIso(), e = S.est || normEst({});
-    const objs = carOf('obj'), ruta = carOf('ruta').slice().sort((a, b) => (a.d.fecha || '9') < (b.d.fecha || '9') ? -1 : 1);
+    const tab = S.carTab || 'plan';
     const unlocked = sasGot();
-    const nextR = ruta.find((x) => !x.d.hecho && (!x.d.lock || unlocked));
     const sas = sasCert();
-    const dLim = dDiff(hoy, '2026-11-09'), dEx = dDiff(hoy, '2026-11-23');
     const dPr = e.practicas ? Math.max(0, dDiff(hoy, e.practicas)) : null;
-    const ofs = carOf('oferta'), freq = {};
-    ofs.forEach((o) => String(o.d.skills || '').split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).forEach((k) => { const key = k.toLowerCase(); freq[key] = freq[key] || { n: 0, l: k }; freq[key].n++; }));
-    const top = Object.values(freq).sort((a, b) => b.n - a.n).slice(0, 8);
+    const ruta = carOf('ruta').slice().sort((a, b) => (a.d.fecha || '9999') < (b.d.fecha || '9999') ? -1 : (a.d.fecha || '9999') > (b.d.fecha || '9999') ? 1 : 0);
     const cons = carOf('contacto').slice().sort((a, b) => (a.d.seguimiento || '9') < (b.d.seguimiento || '9') ? -1 : 1);
+    const dueC = cons.filter((x) => x.d.seguimiento && x.d.seguimiento <= hoy && x.d.estado !== 'Cerrado' && x.d.estado !== 'Respondido').length;
     const cvs = carOf('cvadd'), cvPend = cvs.filter((x) => !x.d.hecho).length;
-    const sec = (title, add, inner, extra) => `<section class="group"><div class="section-title"><h2>${title}</h2>${add ? `<button type="button" class="linkbtn" data-c="new" data-s="${add}">${icon('plus')}Añadir</button>` : extra || ''}</div>${inner}</section>`;
-    const left = `
+    const tabs = [['plan', 'Plan'], ['form', 'Formación'], ['gente', 'Contactos' + (dueC ? ' •' : '')], ['cv', 'CV']];
+    const sec = (title, add, inner, sub) => `<section class="group"><div class="section-title"><h2>${title}</h2>${add ? `<button type="button" class="linkbtn" data-c="new" data-s="${add}">${icon('plus')}Añadir</button>` : sub ? `<span class="muted small">${sub}</span>` : ''}</div>${inner}</section>`;
+    // filas
+    const row = (o) => `<div class="task ${o.done ? 'done' : ''} ${o.lock ? 'locked' : ''}">
+        ${o.lock ? '<span class="lockico" aria-hidden="true">🔒</span>' : `<button type="button" class="check sm ${o.done ? 'on' : ''}" ${o.chk} aria-pressed="${!!o.done}" aria-label="${o.done ? 'Desmarcar' : 'Marcar'}: ${esc(o.t)}">${o.done ? icon('check') : ''}</button>`}
+        <button type="button" class="tbody" ${o.edit || ''}><span class="tname">${o.kind ? `<span class="rk">${o.kind}</span> ` : ''}${esc(o.t)}</span>${o.sub ? `<span class="tsub">${esc(o.sub)}</span>` : ''}</button>
+        <span class="due ${o.late ? 'late' : ''}">${esc(o.when || '')}</span></div>`;
+    const fromRuta = (x) => ({ t: x.d.titulo || '', f: x.d.fecha || '', done: !!x.d.hecho, lock: x.d.lock && !unlocked, kind: x.d.grupo === 'excel' ? '📊' : '', sub: x.d.lock && !unlocked ? 'Se desbloquea al aprobar SAS Statistics (23 nov)' : '', chk: `data-c="rdone" data-id="${x.id}"`, edit: `data-c="edit" data-id="${x.id}"`, fase: x.d.fase || '', grupo: x.d.grupo || '' });
+    const when = (o) => { if (!o.f) return 'sin fecha'; const n = dDiff(hoy, o.f); o.late = !o.done && n < 0; return n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : shortDate(o.f); };
+    let body = '';
+    if (tab === 'plan') {
+      const items = ruta.map(fromRuta);
+      const mods = sas ? (sas.modulos || []) : [];
+      const nm = mods.find((m) => !m.hecho);
+      const auto = nm && sas.estado !== '✅ Conseguida' ? [{ t: 'SAS · módulo ' + nm.orden + '/' + mods.length + ': ' + nm.nombre, f: nm.objetivo || '', done: false, kind: '🏅', chk: `data-e="mdone" data-row="${nm.row}"`, edit: `data-c="tab" data-v="form"`, sub: mods.filter((m) => m.hecho).length + ' de ' + mods.length + ' hechos · examen 23 nov' }] : [];
+      const pend = items.filter((o) => !o.done);
+      const excelNext = pend.find((o) => o.grupo === 'excel' && o.f);
+      const lim = addDays(hoy, 21);
+      const ahora = auto.concat(pend.filter((o) => !o.lock && o.fase !== 'tras' && (o.grupo === 'excel' ? o === excelNext : o.f && o.f <= lim))).sort((a, b) => (a.f || '9') < (b.f || '9') ? -1 : 1);
+      const inAhora = new Set(ahora);
+      const despues = pend.filter((o) => !inAhora.has(o) && o.fase !== 'tras' && !o.lock && o.grupo !== 'excel');
+      const tras = pend.filter((o) => !inAhora.has(o) && (o.fase === 'tras' || o.lock));
+      const hechos = items.filter((o) => o.done);
+      const first = ahora[0];
+      body = `
+        ${first ? `<div class="card nextstep"><div class="row between" style="align-items:flex-start;gap:12px"><span class="kicker">Tu siguiente paso</span><button type="button" class="check ${first.done ? 'on' : ''}" ${first.chk} aria-label="Marcar hecho: ${esc(first.t)}"></button></div><b>${first.kind ? first.kind + ' ' : ''}${esc(first.t)}</b><span class="small">${first.f ? (dDiff(hoy, first.f) < 0 ? 'Ibas tarde: era el ' + shortDate(first.f) : dDiff(hoy, first.f) === 0 ? 'Para hoy' : 'Para el ' + shortDate(first.f) + ' · faltan ' + dDiff(hoy, first.f) + ' días') : ''}</span></div>` : '<div class="card nextstep"><span class="kicker">Tu siguiente paso</span><b>Nada urgente 🎉</b><span class="small">Mira «Después» o añade un paso.</span></div>'}
+        ${sec('Próximas 3 semanas', 'ruta', `<div class="card glist">${ahora.slice(1).map((o) => row(Object.assign(o, { when: when(o) }))).join('') || '<p class="small muted">Nada más en las próximas 3 semanas.</p>'}</div>`)}
+        ${despues.length ? sec('Después', '', `<div class="card glist">${despues.map((o) => row(Object.assign(o, { when: when(o) }))).join('')}</div>`, despues.length + ' pasos') : ''}
+        ${tras.length ? sec('Tras SAS', '', `<div class="card glist dim2">${tras.map((o) => row(Object.assign(o, { when: when(o) }))).join('')}</div>`, 'desde el 24 nov') : ''}
+        ${hechos.length ? `<details class="card donebox"><summary class="row between"><span class="bold">Hechos <span class="muted small">(${hechos.length})</span></span>${icon('chev', 'chev')}</summary><div class="tlist glist" style="margin-top:8px;padding-left:0">${hechos.map((o) => row(Object.assign(o, { when: o.f ? shortDate(o.f) : '' }))).join('')}</div></details>` : ''}
+        ${sec('Objetivos', 'obj', `<div class="objs">${carOf('obj').map((o) => `<button type="button" class="card obj tap ${/largo/i.test(o.d.plazo) ? 'long' : ''}" data-c="edit" data-id="${o.id}"><span class="kicker">${esc(o.d.plazo || '')}</span><b>${esc(o.d.titulo || '')}</b><span class="ostate">${esc(o.d.estado || '')}</span></button>`).join('')}</div>`)}`;
+    } else if (tab === 'form') {
+      const active = e.certs.filter((c) => c.estado !== '✅ Conseguida' && (c.modulos || []).length);
+      const others = e.certs.filter((c) => !active.includes(c));
+      const ex = ruta.filter((x) => x.d.grupo === 'excel');
+      const exDone = ex.filter((x) => x.d.hecho && /sesi/i.test(x.d.titulo)).length, exTot = ex.filter((x) => /sesi/i.test(x.d.titulo)).length;
+      body = `
+        ${active.map((c) => { const dLim = dDiff(hoy, '2026-11-09'); return (/sas/i.test(c.codigo) && dLim >= 0 ? `<p class="small muted" style="margin:0 4px">⏳ <b>${dLim} días</b> para terminar los módulos (9 nov) y pedir el examen del 23 nov</p>` : '') + certCard(c); }).join('')}
+        ${ex.length ? sec('📊 Seminario Excel', '', `<div class="card glist">${ex.map((x) => row(Object.assign(fromRuta(x), { kind: '', when: x.d.fecha ? shortDate(x.d.fecha) : 'fecha por confirmar' }))).join('')}</div><p class="tiny muted" style="margin:0 4px">Asistencia ${exDone}/${exTot} · hay que ir al 100 % para el crédito</p>`, '16:00–19:00') : ''}
+        ${sec('Otras certificaciones', '', `<div class="card glist">${others.map((c) => `<button type="button" class="skrow tap" data-e="sedit" data-kind="cert" data-row="${c.row}"><span class="skn">${c.estado === '✅ Conseguida' ? '✅' : '○'} ${esc(c.nombre)}<span class="tsub">${c.objetivo ? 'Objetivo ' + shortDate(c.objetivo) : ''}${c.notas ? ' · ' + esc(c.notas) : ''}</span></span><span class="pstate">${esc(c.estado || 'Pendiente')}</span></button>`).join('')}</div>`)}`;
+    } else if (tab === 'gente') {
+      body = sec('Contactos', 'contacto', `<div class="card glist">${cons.map((x) => { const due = x.d.seguimiento && x.d.estado !== 'Cerrado' && x.d.estado !== 'Respondido' ? dDiff(hoy, x.d.seguimiento) : null; return `<button type="button" class="skrow tap" data-c="edit" data-id="${x.id}"><span class="skn">📇 ${esc(x.d.nombre)} ${x.d.empresa ? `<span class="muted small">· ${esc(x.d.empresa)}</span>` : ''}${x.d.dijo ? `<span class="tsub">«${esc(x.d.dijo)}»</span>` : ''}</span><span class="due ${due != null && due <= 0 ? 'late' : due != null && due <= 3 ? 'warn' : ''}">${due == null ? esc(x.d.estado || '') : due < 0 ? 'Escribir ya' : due === 0 ? 'Escribir hoy' : 'Escribir ' + shortDate(x.d.seguimiento)}</span></button>`; }).join('') || '<p class="small muted">Apunta aquí a la gente que conozcas.</p>'}</div>
+        <p class="tiny muted" style="margin:0 4px">Pon «Volver a escribir» y te avisa el calendario a las 9:00 y Hoy.</p>`);
+    } else {
+      const ofs = carOf('oferta'), freq = {};
+      ofs.forEach((o) => String(o.d.skills || '').split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).forEach((k) => { const key = k.toLowerCase(); freq[key] = freq[key] || { n: 0, l: k }; freq[key].n++; }));
+      const top = Object.values(freq).sort((a, b) => b.n - a.n).slice(0, 8);
+      const fold = (title, add, inner) => `<details class="card fold"><summary class="row between"><span class="bold">${title}</span>${icon('chev', 'chev')}</summary><div style="margin-top:8px">${inner}${add ? `<button type="button" class="linkbtn" data-c="new" data-s="${add}">${icon('plus')}Añadir</button>` : ''}</div></details>`;
+      body = `
+        ${sec('Pendiente de añadir', 'cvadd', `<div class="card glist">${cvs.map((x) => row({ t: x.d.texto, done: !!x.d.hecho, chk: `data-c="rdone" data-id="${x.id}"`, edit: `data-c="edit" data-id="${x.id}"` })).join('')}</div><p class="tiny muted" style="margin:0 4px">${cvPend ? cvPend + ' por añadir · CV en español e inglés en noviembre' : 'CV al día ✓'}</p>`)}
+        ${sec('Proyectos · portfolio', 'proy', `<div class="card glist">${carOf('proy').map((x) => `<button type="button" class="skrow tap" data-c="edit" data-id="${x.id}"><span class="skn">${x.d.estado === 'Hecho' ? '✅' : x.d.estado === 'En curso' ? '🛠️' : '💡'} ${esc(x.d.nombre)}<span class="tsub">${esc(x.d.skills || '')}</span></span><span class="pstate">${esc(x.d.estado || '')}</span></button>`).join('')}</div>`)}
+        ${fold('Habilidades', 'skill', `<div class="glist" style="padding-left:0">${carOf('skill').map((x) => `<button type="button" class="skrow tap" data-c="edit" data-id="${x.id}"><span class="skn">${esc(x.d.nombre)}</span><span class="skd">${dots(Number(x.d.actual) || 0, Number(x.d.objetivo) || 0)}</span><span class="tiny muted">${Number(x.d.actual) || 0}→${Number(x.d.objetivo) || 0}</span></button>`).join('')}</div>`)}
+        ${fold('Idiomas', 'idioma', `<div class="glist" style="padding-left:0">${carOf('idioma').map((x) => { const lock = x.d.lock && !unlocked; return `<button type="button" class="skrow tap" data-c="edit" data-id="${x.id}"><span class="skn">${lock ? '🔒 ' : x.d.estado === 'Conseguido' ? '✅ ' : '🗣️ '}${esc(x.d.nombre)} <span class="muted small">${esc(x.d.nivel || '')}</span></span><span class="small muted">${lock ? 'tras SAS' : x.d.lock ? '🔓 15 min/día' : esc(x.d.estado || '')}</span></button>`; }).join('')}</div>`)}
+        ${fold('Lo que piden las ofertas' + (ofs.length ? ` <span class="muted small">(${ofs.length})</span>` : ''), 'oferta', `${top.length ? `<div class="freq">${top.map((f) => `<div class="fr"><span>${esc(f.l)}</span><span class="bar"><i style="width:${f.n / top[0].n * 100}%"></i></span><b>${f.n}</b></div>`).join('')}</div>` : ''}<div class="list">${ofs.map((o) => `<button type="button" class="li tap" data-c="edit" data-id="${o.id}" style="border:none;background:none;font:inherit;color:inherit;text-align:left;width:100%"><span style="flex:1"><b>${esc(o.d.empresa)}</b> <span class="small muted">· ${esc(o.d.puesto || '')}</span></span></button>`).join('')}</div>`)}`;
+    }
+    view.innerHTML = `
       ${DEMO ? '<div class="demo-banner">Modo demo: los datos son de ejemplo.</div>' : ''}
       <header class="head"><div><div class="muted small">${dPr != null ? dPr + ' días para las prácticas · jun 2027' : 'Carrera profesional'}</div><h1>Carrera</h1></div></header>
-      ${sas && sas.estado !== '✅ Conseguida' && dEx >= 0 ? `<div class="card cdown"><div><span class="kicker">SAS Applied Statistics</span><b>${dLim >= 0 ? dLim : 0} días</b><span class="small">${dLim > 0 ? 'para terminar los módulos (9 nov) y pedir el examen del 23 nov' : dLim === 0 ? 'hoy es el último día para pedir el examen' : 'examen el 23 nov · faltan ' + dEx + ' días'}</span></div>${(() => { const m = sas.modulos || []; const h = m.filter((x) => x.hecho).length; return m.length ? `<span class="ring sm">${ringSvg(h / m.length, '', 48, 6)}<b class="small">${h}/${m.length}</b></span>` : ''; })()}</div>` : ''}
-      ${sec('Objetivos', 'obj', `<div class="objs">${objs.map((o) => `<button type="button" class="card obj tap ${/largo/i.test(o.d.plazo) ? 'long' : ''}" data-c="edit" data-id="${o.id}"><span class="kicker">${esc(o.d.plazo || '')}</span><b>${esc(o.d.titulo || '')}</b>${o.d.nota ? `<span class="small muted">${esc(o.d.nota)}</span>` : ''}<span class="ostate">${esc(o.d.estado || '')}</span></button>`).join('') || '<p class="small muted">Añade tu primer objetivo.</p>'}</div>`)}
-      ${sec('Hoja de ruta', 'ruta', `<div class="card glist ruta">${ruta.map((x) => { const lock = x.d.lock && !unlocked; const late = !x.d.hecho && x.d.fecha && x.d.fecha < hoy; return `<div class="task ${x.d.hecho ? 'done' : ''} ${lock ? 'locked' : ''} ${x === nextR ? 'next' : ''}">
-          ${lock ? '<span class="lockico" aria-hidden="true">🔒</span>' : `<button type="button" class="check sm ${x.d.hecho ? 'on' : ''}" data-c="rdone" data-id="${x.id}" aria-pressed="${!!x.d.hecho}" aria-label="${x.d.hecho ? 'Desmarcar' : 'Marcar'}: ${esc(x.d.titulo)}">${x.d.hecho ? icon('check') : ''}</button>`}
-          <button type="button" class="tbody" data-c="edit" data-id="${x.id}"><span class="tname">${esc(x.d.titulo || '')}</span>${lock ? '<span class="tsub">Se desbloquea al aprobar SAS Statistics (23 nov)</span>' : x === nextR ? '<span class="tsub">Siguiente paso</span>' : ''}</button>
-          <span class="due ${late ? 'late' : ''}">${x.d.fecha ? shortDate(x.d.fecha) : ''}</span></div>`; }).join('')}</div>`)}
-      ${sec('Habilidades', 'skill', `<div class="card glist">${carOf('skill').map((x) => `<button type="button" class="skrow tap" data-c="edit" data-id="${x.id}"><span class="skn">${esc(x.d.nombre)}</span><span class="skd" aria-label="Nivel ${Number(x.d.actual) || 0} de 5, objetivo ${Number(x.d.objetivo) || 0}">${dots(Number(x.d.actual) || 0, Number(x.d.objetivo) || 0)}</span><span class="tiny muted">${Number(x.d.actual) || 0}→${Number(x.d.objetivo) || 0}</span></button>`).join('')}</div><p class="tiny muted" style="margin:0 4px">● nivel actual · ○ hasta tu objetivo</p>`)}
-      ${sec('Idiomas', 'idioma', `<div class="card glist">${carOf('idioma').map((x) => { const lock = x.d.lock && !unlocked; return `<button type="button" class="skrow tap" data-c="edit" data-id="${x.id}"><span class="skn">${lock ? '🔒 ' : x.d.estado === 'Conseguido' ? '✅ ' : '🗣️ '}${esc(x.d.nombre)} <span class="muted small">${esc(x.d.nivel || '')}</span></span><span class="small muted" style="text-align:right">${lock ? 'tras SAS Statistics' : x.d.lock ? '🔓 ¡Desbloqueado! 15 min/día' : esc(x.d.nota || x.d.estado || '')}</span></button>`; }).join('')}</div>`)}`;
-    const right = `
-      ${sec('Certificaciones', '', `<div style="display:flex;flex-direction:column;gap:10px">${e.certs.map(certCard).join('') || '<p class="small muted">Sin certificaciones.</p>'}</div>`)}
-      ${sec('Proyectos · portfolio', 'proy', `<div class="card glist">${carOf('proy').map((x) => `<button type="button" class="skrow tap" data-c="edit" data-id="${x.id}"><span class="skn">${x.d.estado === 'Hecho' ? '✅' : x.d.estado === 'En curso' ? '🛠️' : '💡'} ${esc(x.d.nombre)}<span class="tsub">${esc(x.d.skills || '')}</span></span><span class="pstate">${esc(x.d.estado || '')}</span></button>`).join('')}</div>`)}
-      ${sec('Contactos', 'contacto', `<div class="card glist">${cons.map((x) => { const due = x.d.seguimiento && x.d.estado !== 'Cerrado' && x.d.estado !== 'Respondido' ? dDiff(hoy, x.d.seguimiento) : null; return `<button type="button" class="skrow tap" data-c="edit" data-id="${x.id}"><span class="skn">📇 ${esc(x.d.nombre)} ${x.d.empresa ? `<span class="muted small">· ${esc(x.d.empresa)}</span>` : ''}${x.d.dijo ? `<span class="tsub">«${esc(x.d.dijo)}»</span>` : ''}</span><span class="due ${due != null && due <= 0 ? 'late' : due != null && due <= 3 ? 'warn' : ''}">${due == null ? esc(x.d.estado || '') : due < 0 ? 'Escribir ya' : due === 0 ? 'Escribir hoy' : 'Escribir ' + shortDate(x.d.seguimiento)}</span></button>`; }).join('') || '<p class="small muted">Apunta aquí a la gente que conozcas.</p>'}</div>`)}
-      ${sec('Lo que piden las ofertas', 'oferta', `<div class="card">${top.length ? `<div class="freq">${top.map((f) => `<div class="fr"><span>${esc(f.l)}</span><span class="bar"><i style="width:${f.n / top[0].n * 100}%"></i></span><b>${f.n}</b></div>`).join('')}</div>` : '<p class="small muted">Analiza una oferta por semana: apunta qué piden y aquí verás lo que más se repite.</p>'}
-        ${ofs.length ? `<details class="mods"><summary><span class="bold small">${ofs.length} ofertas analizadas</span>${icon('chev', 'chev')}</summary><div class="list">${ofs.map((o) => `<button type="button" class="li tap" data-c="edit" data-id="${o.id}" style="border:none;background:none;font:inherit;color:inherit;text-align:left;width:100%"><span style="flex:1"><b>${esc(o.d.empresa)}</b> <span class="small muted">· ${esc(o.d.puesto || '')}</span></span><span class="small muted">${o.d.fecha ? shortDate(o.d.fecha) : ''}</span></button>`).join('')}</div></details>` : ''}</div>`)}
-      ${sec('Pendiente de añadir al CV', 'cvadd', `<div class="card glist">${cvs.map((x) => `<div class="task ${x.d.hecho ? 'done' : ''}"><button type="button" class="check sm ${x.d.hecho ? 'on' : ''}" data-c="rdone" data-id="${x.id}" aria-pressed="${!!x.d.hecho}" aria-label="Marcar: ${esc(x.d.texto)}">${x.d.hecho ? icon('check') : ''}</button><button type="button" class="tbody" data-c="edit" data-id="${x.id}"><span class="tname">${esc(x.d.texto)}</span></button></div>`).join('')}</div><p class="tiny muted" style="margin:0 4px">${cvPend ? cvPend + ' cosas por añadir · el CV en español e inglés se genera en noviembre' : 'CV al día ✓'}</p>`)}
-      ${checklist('Plan de prácticas', 'plan', e.plan)}
-      ${checklist('Currículum empleable', 'cv', e.cv)}`;
-    view.innerHTML = `<div class="cols"><div>${left}</div><div>${right}</div></div>`;
+      <div class="seg">${tabs.map(([k, l]) => `<button type="button" class="${tab === k ? 'on' : ''}" data-c="tab" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="carbody">${body}</div>`;
   }
   function openCar(sec, item) {
     const cfg = CSEC[sec]; if (!cfg) return;
     const d = item ? item.d : {};
     const values = {};
     const flat = cfg.f.reduce((a, f) => a.concat(f.type === 'pair' ? f.fields : [f]), []);
-    flat.forEach((f) => { values[f.key] = d[f.key] != null ? String(d[f.key]) : f.type === 'chips' ? String(f.options[0]) : ''; });
+    flat.forEach((f) => { const o0 = f.options && f.options[0]; values[f.key] = d[f.key] != null ? String(d[f.key]) : f.type === 'chips' ? String(typeof o0 === 'object' ? o0.v : o0) : ''; });
     if (!item && sec === 'contacto') values.fecha = todayIso();
     if (!item && sec === 'oferta') values.fecha = todayIso();
     openForm({ title: item ? cfg.t : 'Nuevo · ' + cfg.t.toLowerCase(), kicker: 'CARRERA', values, fields: cfg.f, intro: cfg.intro || '', focus: item ? null : flat[0].key,
@@ -1574,6 +1609,7 @@
     const b = e.target.closest('[data-c],[data-act="reload-car"]'); if (!b) return;
     if (b.dataset.act === 'reload-car') return loadCarrera();
     const a = b.dataset.c, it = S.car && S.car.items.find((x) => x.id === b.dataset.id);
+    if (a === 'tab') { S.carTab = b.dataset.v; renderCarrera(); window.scrollTo(0, 0); return; }
     if (a === 'new') return openCar(b.dataset.s, null);
     if (a === 'edit' && it) return openCar(it.sec, it);
     if (a === 'rdone' && it) {

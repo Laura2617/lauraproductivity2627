@@ -55,7 +55,13 @@ window.DemoAPI = (function () {
     ['Marketing y estrategia de ventas', 'Caso práctico en grupo', 'Trabajo en grupo', addD(9), 'Media'],
     ['Regression and modeling with SAS', 'Instalar SAS OnDemand y probar el primer script', 'Ejercicios', addD(-1), 'Alta'],
     ['Analítica de datos II: modelización avanzada y ML', 'Repasar regresión logística', 'Estudio', '', 'Baja'],
-    ['Data analytics with Google', 'Cuestionario tema 1', 'Entrega', addD(-3), 'Media', true]
+    ['Data analytics with Google', 'Cuestionario tema 1', 'Entrega', addD(-3), 'Media', true],
+    ['Sistemas de apoyo a la decisión (inglés)', 'Presentación en grupo · 8:00–10:00', 'Presentación', addD(2), 'Alta'],
+    ['Marketing y Estrategia de Ventas', 'Caso en grupo: EXPOSICIÓN en clase · 10:00–12:00', 'Trabajo en grupo', addD(5), 'Media'],
+    ['Analítica de datos II: modelización avanzada y ML', 'EXAMEN · 13:00–15:00 · aula 0.5 M', 'Examen', addD(6), 'Alta'],
+    ['Emprendimiento Tecnológico', 'Entrega del proyecto grupal', 'Entrega', addD(-1), 'Alta', true],
+    ['Visualización de datos & reporting empresarial', 'EXAMEN · 13:00–15:00', 'Examen', addD(35), 'Alta'],
+    ['Otro', 'Regalo de cumpleaños', 'Entrega', addD(3), 'Baja']
   ].map(([asignatura, tarea, tipo, fecha, prioridad, hecha]) => ({ row: tRow++, asignatura, tarea, tipo, fecha, prioridad, hecha: !!hecha, notas: '' }));
   const asigs = [['Regression and modeling with SAS', 3], ['Visualización de datos & reporting empresarial', 4.5], ['Data analytics with Google', 6], ['Sistemas de apoyo a la decisión (inglés)', 3], ['Emprendimiento tecnológico', 3], ['Tecnología Big Data II', 3], ['Marketing y estrategia de ventas', 6], ['Analítica de datos II: modelización avanzada y ML', 6], ['La cuestión de Dios', 5]]
     .map(([nombre, creditos], k) => ({ row: 18 + k, nombre, cuatri: '1º cuatri', creditos, examen: k === 5 ? addD(12) : k === 2 ? addD(40) : '', objetivo: 9, final: null, estado: 'Cursando', notas: '' }));
@@ -161,6 +167,8 @@ window.DemoAPI = (function () {
     ['obj', { titulo: 'Prácticas de analista de datos', plazo: 'Corto plazo', nota: 'Aplicar con CV y un proyecto de portfolio.', estado: 'En preparación' }],
     ['obj', { titulo: 'Prácticas en riesgo / datos', plazo: 'Largo plazo', nota: 'Junio del año que viene.', estado: 'En preparación' }],
     ['ruta', { titulo: 'Terminar curso de estadística', fecha: '2026-11-09', hecho: false }],
+    ['ruta', { titulo: 'Taller de networking (12:00)', fecha: addD(1), hecho: false }],
+    ['ruta', { titulo: 'Sesión informativa de prácticas', fecha: addD(8), hecho: false }],
     ['ruta', { titulo: 'Curso de SQL', fecha: '2026-12-15', hecho: false }],
     ['ruta', { titulo: 'Proyecto de portfolio', fecha: '2027-01-31', hecho: false }],
     ['ruta', { titulo: 'Empezar un idioma nuevo', fecha: '2027-01-11', hecho: false, lock: 'SAS' }],

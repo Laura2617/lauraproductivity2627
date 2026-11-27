@@ -3,7 +3,7 @@
   'use strict';
   const CFG = window.CONFIG || {};
   const DEMO = !CFG.API_URL;
-  const APP_VERSION = '5.1 · Carrera por pestañas';
+  const APP_VERSION = '5.2 · calendario en Uni';
   const LS = { pin: 'l2627.pin', sound: 'l2627.sound', theme: 'l2627.theme' };
   const $ = (s, el) => (el || document).querySelector(s);
   const view = $('#view'), tabs = $('#tabs'), sheet = $('#sheet'), toastEl = $('#toast'), timerEl = $('#timer'), fab = $('#fab');
@@ -1064,17 +1064,28 @@
   const SHORT = { 'Regression and modeling with SAS': 'Regresión SAS', 'Visualización de datos & reporting empresarial': 'Visualización', 'Data analytics with Google': 'Data Google',
     'Sistemas de apoyo a la decisión (inglés)': 'Decision Support', 'Emprendimiento tecnológico': 'Emprendimiento', 'Tecnología Big Data II': 'Big Data II',
     'Marketing y estrategia de ventas': 'Marketing', 'Analítica de datos II: modelización avanzada y ML': 'Analítica II', 'La cuestión de Dios': 'Cuestión de Dios' };
-  const shortSub = (n) => SHORT[n] || String(n || '').split(/[:(]/)[0].trim().slice(0, 22) || 'Sin asignatura';
+  // Compara nombres de asignatura sin mayúsculas, tildes ni espacios de más
+  const skey = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const SHORTK = {}; Object.keys(SHORT).forEach((k) => { SHORTK[skey(k)] = SHORT[k]; });
+  const shortSub = (n) => SHORT[n] || SHORTK[skey(n)] || String(n || '').split(/[:(]/)[0].trim().slice(0, 22) || 'Sin asignatura';
   const SUB_COLORS = ['#2456E6', '#6D4AFF', '#0F766E', '#C2410C', '#BE185D', '#0369A1', '#7C3AED', '#15803D', '#B45309', '#0891B2', '#DB2777', '#4F46E5', '#64748B', '#64748B'];
   const PRIOS = ['Alta', 'Media', 'Baja'];
-  const TIPOS = ['Entrega', 'Examen', 'Lectura', 'Ejercicios', 'Estudio', 'Trabajo en grupo', 'Otro'];
+  const TIPOS = ['Entrega', 'Examen', 'Presentación', 'Lectura', 'Ejercicios', 'Estudio', 'Trabajo en grupo', 'Otro'];
   // Asegura que los datos de Estudios tienen todas sus listas (si el conector está desactualizado, no rompe la app)
   function normEst(r) {
     r = r || {};
     const miss = ['tareas', 'asignaturas', 'certs'].filter((k) => !Array.isArray(r[k]));
     ['tareas', 'asignaturas', 'certs', 'plan', 'cv'].forEach((k) => { if (!Array.isArray(r[k])) r[k] = []; });
+    canonSubjects(r.tareas, r.asignaturas);
     r._miss = miss;
     return r;
+  }
+  // Si en Tareas la asignatura está escrita con otras mayúsculas o tildes, usa el nombre de Estudios
+  function canonSubjects(tareas, asignaturas) {
+    const m = {};
+    (asignaturas || []).map((a) => a.nombre).concat(Object.keys(SHORT)).forEach((n) => { if (n && !m[skey(n)]) m[skey(n)] = n; });
+    (tareas || []).forEach((t) => { const c = m[skey(t.asignatura)]; if (c && c !== t.asignatura) t.asignatura = c; });
+    return tareas;
   }
   function subjectList() {
     const e = S.est;
@@ -1083,7 +1094,7 @@
     return asig.concat(certs, ['Prácticas y CV', 'Otro']);
   }
   function subColor(n) {
-    const k = subjectList().indexOf(n);
+    const sl = subjectList(); let k = sl.indexOf(n); if (k < 0) { const q = skey(n); k = sl.findIndex((x) => skey(x) === q); }
     if (k >= 0) return SUB_COLORS[k % SUB_COLORS.length];
     let h = 0; for (const ch of String(n)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     return SUB_COLORS[h % 12];
@@ -1129,8 +1140,10 @@
   function renderEstudios() {
     const e = S.est; if (!e) return;
     const hoy = todayIso();
-    const uniNames = e.asignaturas.map((a) => a.nombre);
-    const isUni = (t) => uniNames.includes(t.asignatura);
+    const uniNames = e.asignaturas.map((a) => skey(a.nombre));
+    const isUni = (t) => uniNames.includes(skey(t.asignatura));
+    if (!S.car) { const c = cGet('car'); if (c && c.items) applyCar(c, true); }
+    if (!S.carAsked && S.pin) { S.carAsked = true; api('carrera', {}, true).then((r) => applyCar(r)).catch(() => { S.carAsked = false; }); }
     const inScope = (t) => S.estScope === 'Todo' || (S.estScope === 'Uni' ? isUni(t) : !isUni(t));
     const pendAll = e.tareas.filter((t) => !t.hecha);
     const pend = pendAll.filter(inScope);
@@ -1144,13 +1157,15 @@
     const shown = pend.filter(match).sort(byDue);
     const groups = ['Atrasadas', 'Hoy', 'Mañana', 'Esta semana', 'Más adelante', 'Sin fecha'].map((g) => [g, shown.filter((t) => dueInfo(t.fecha).g === g)]).filter(([, l]) => l.length);
     const done = e.tareas.filter((t) => t.hecha && match(t) && inScope(t)).sort((a, b) => byDue(b, a)).slice(0, 30);
-    const left = `
+    const top = `
       ${DEMO ? '<div class="demo-banner">Modo demo: las tareas no se guardan.</div>' : ''}
       ${e._miss && e._miss.length ? `<div class="banner warnb">${icon('warn')}<span style="flex:1"><b>Tu conector no ha enviado: ${esc(e._miss.join(', '))}</b><span class="small">En Apps Script deja un solo archivo de código, pega el último Code.gs y despliega una Nueva versión.</span></span></div>` : ''}
       <header class="head"><div><div class="muted small">Curso 2026/27 · 3º</div><h1>Uni</h1></div>
         <button type="button" class="pill addpill" data-e="tnew">${icon('plus')}Tarea</button></header>
       <button type="button" class="linkbtn" data-e="tbulk" style="align-self:flex-start;margin:-6px 0 -6px">📋 Añadir varias tareas de golpe</button>
       <div class="seg" role="tablist">${['Uni', 'Personal', 'Todo'].map((k) => `<button type="button" class="${S.estScope === k ? 'on' : ''}" data-e="scope" data-v="${k}">${k === 'Uni' ? '🎓 Uni' : k === 'Personal' ? '🙋‍♀️ Personal' : 'Todo'} <span class="muted">${pendAll.filter((t) => k === 'Todo' || (k === 'Uni' ? isUni(t) : !isUni(t))).length}</span></button>`).join('')}</div>
+      ${calCard(calItems(e, inScope))}`;
+    const left = `
       <div class="stats">
         <div class="stat"><b>${pend.length}</b><span>pendientes</span></div>
         <div class="stat ${week ? 'warn' : ''}"><b>${week}</b><span>en 7 días</span></div>
@@ -1167,7 +1182,7 @@
         <div class="card stat-big"><span class="kicker">Media</span><b>${e.media != null ? fmt(e.media, 2) : '–'}</b><span class="small muted">${e.media != null ? 'meta 9' : 'meta 9 · aún sin notas'}</span></div>
       </section>
       <section class="card"><div class="kicker" style="margin-bottom:4px">Asignaturas</div><div class="list">${e.asignaturas.map((a) => {
-        const n = pend.filter((t) => t.asignatura === a.nombre).length;
+        const n = pend.filter((t) => skey(t.asignatura) === skey(a.nombre)).length;
         let sub = 'Sin fecha de examen · toca para ponerla', cls = 'muted';
         if (a.final != null) { sub = 'Nota final ' + fmt(a.final, 2) + (a.estado ? ' · ' + a.estado : ''); cls = a.final >= (a.objetivo || 9) ? 'ok' : 'muted'; }
         else if (a.examen) { const dx = dDiff(hoy, a.examen); sub = 'Examen ' + shortDate(a.examen) + (dx >= 0 ? ' · ' + (dx === 0 ? 'hoy' : 'en ' + dx + ' días') : ' · hecho'); cls = dx >= 0 && dx <= 14 ? 'late' : dx >= 0 && dx <= 30 ? 'warn' : 'muted'; }
@@ -1176,8 +1191,117 @@
           ${n ? `<span class="nbadge" title="${n} tareas pendientes">${n}</span>` : ''}${icon('chev', 'chev')}</button>`;
       }).join('')}</div></section>
       <button type="button" class="banner tap" data-go="carrera"><span style="font-size:22px">💼</span><span style="flex:1"><b>Certificaciones, CV y prácticas</b><span class="small muted">Ahora están en Carrera</span></span>${icon('chev', 'chev')}</button>`;
-    view.innerHTML = `<div class="cols"><div>${left}</div><div>${right}</div></div>`;
+    view.innerHTML = `<div class="est-head">${top}</div><div class="cols"><div>${left}</div><div>${right}</div></div>`;
   }
+  // ─── CALENDARIO DE UNI (semana / mes) ─────────────────────────
+  // Solo entregas, exámenes, presentaciones y pasos de Carrera con fecha
+  const CAL_MIN = '2026-09-01';
+  const calMax = () => { const t = addDays(todayIso(), 62); return t > '2027-01-31' ? t : '2027-01-31'; };
+  const mondayIso = (s) => { const [y, m, d] = s.split('-').map(Number); return addDays(s, -((new Date(y, m - 1, d).getDay() + 6) % 7)); };
+  const CAL_K = { exam: 'Examen', ent: 'Entrega', pres: 'Presentación', car: 'Carrera' };
+  const CAL_ORD = { exam: 0, pres: 1, ent: 2, car: 3 };
+  function calKind(t) {
+    if (t.tipo === 'Examen') return 'exam';
+    if (t.tipo === 'Presentación' || /PRESENTACI[OÓ]N|EXPOSICI[OÓ]N|Exposici[oó]n|(^|[\s:·(])Presentaci[oó]n/.test(t.tarea || '')) return 'pres';
+    if (t.tipo === 'Entrega' || t.tipo === 'Trabajo en grupo') return 'ent';
+    return null;
+  }
+  function calTitle(t, k) {
+    const seg = String(t.tarea || '').split(' · ')[0].trim();
+    const s = shortSub(t.asignatura);
+    if (seg.length <= 14 && seg === seg.toUpperCase()) return cap(seg.toLowerCase()) + ' ' + s;
+    return seg || CAL_K[k];
+  }
+  function calItems(e, inScope) {
+    const out = [];
+    e.tareas.forEach((t) => {
+      if (!t.fecha || !inScope(t)) return;
+      const k = calKind(t); if (!k) return;
+      const tm = String(t.tarea || '').match(/\b(\d{1,2}:\d{2})/);
+      out.push({ f: t.fecha, k, subj: t.asignatura, t: calTitle(t, k), s: shortSub(t.asignatura), tm: tm ? tm[1] : '', done: !!t.hecha, full: t.tarea, act: `data-e="tedit" data-row="${t.row}"` });
+    });
+    if (S.estScope !== 'Personal') e.asignaturas.forEach((a) => {
+      if (!a.examen || a.final != null) return;
+      if (out.some((x) => x.k === 'exam' && x.f === a.examen && skey(x.subj) === skey(a.nombre))) return;
+      out.push({ f: a.examen, k: 'exam', subj: a.nombre, t: 'Examen ' + shortSub(a.nombre), s: 'Fecha de Estudios', tm: '', done: false, full: 'Examen de ' + a.nombre, act: `data-e="sedit" data-kind="asig" data-row="${a.row}"` });
+    });
+    carOf('ruta').forEach((x) => {
+      const f = String(x.d.fecha || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return;
+      out.push({ f, k: 'car', t: x.d.titulo || 'Paso de carrera', s: 'Carrera', tm: '', done: !!x.d.hecho, full: x.d.titulo || '', act: `data-c="edit" data-id="${esc(x.id)}"` });
+    });
+    return out.sort((a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : (a.done - b.done) || (CAL_ORD[a.k] - CAL_ORD[b.k])));
+  }
+  const calChip = (x) => `<button type="button" class="cal-it k-${x.k} ${x.done ? 'done' : ''}" ${x.act} title="${esc(CAL_K[x.k] + ' · ' + x.full)}">
+      <span class="cal-t">${esc(x.t)}</span><span class="cal-s">${x.tm ? esc(x.tm) + ' · ' : ''}${esc(x.s)}</span></button>`;
+  const monthLabel = (ym) => { const [y, m] = ym.split('-').map(Number); return cap(new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })); };
+  const addMonths = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  function calCard(items) {
+    const hoy = todayIso();
+    if (!S.calWeek) S.calWeek = mondayIso(hoy);
+    if (!S.calMonth) S.calMonth = hoy.slice(0, 7);
+    const mode = S.calMode || 'week';
+    const by = {}; items.forEach((x) => { (by[x.f] = by[x.f] || []).push(x); });
+    const legend = `<div class="cal-legend">${['exam', 'ent', 'pres', 'car'].map((k) => `<span><i class="cal-dot k-${k}"></i>${CAL_K[k]}</span>`).join('')}</div>`;
+    let title, body, prevOk, nextOk;
+    if (mode === 'week') {
+      const mon = S.calWeek, sun = addDays(mon, 6);
+      const [, m1] = mon.split('-'), [, m2] = sun.split('-');
+      title = m1 === m2 ? `${Number(mon.slice(8))} – ${shortDate(sun)}` : `${shortDate(mon)} – ${shortDate(sun)}`;
+      if (mon <= mondayIso(hoy) && sun >= hoy) title = 'Esta semana · ' + title;
+      prevOk = mon > CAL_MIN; nextOk = sun < calMax();
+      const n = items.filter((x) => x.f >= mon && x.f <= sun && !x.done).length;
+      body = `<div class="cal-week">${Array.from({ length: 7 }, (_, i) => {
+        const d = addDays(mon, i), l = by[d] || [];
+        return `<div class="cal-day ${d === hoy ? 'today' : ''} ${d < hoy ? 'past' : ''} ${l.length ? '' : 'empty'}">
+          <div class="cal-dh"><span>${esc(wdName(d).slice(0, 3))}</span><b>${Number(d.slice(8))}</b>${d === hoy ? '<em>hoy</em>' : ''}</div>
+          <div class="cal-items">${l.length ? l.map(calChip).join('') : '<span class="cal-none">—</span>'}</div></div>`;
+      }).join('')}</div><p class="tiny muted cal-sum">${n ? n + (n === 1 ? ' cosa pendiente' : ' cosas pendientes') + ' esta semana' : 'Nada pendiente esta semana 🎉'}</p>`;
+    } else {
+      const ym = S.calMonth, first = ym + '-01';
+      const start = mondayIso(first);
+      const lastDay = addDays(addMonths(ym, 1) + '-01', -1);
+      const end = addDays(mondayIso(lastDay), 6);
+      title = monthLabel(ym);
+      prevOk = ym > CAL_MIN.slice(0, 7); nextOk = ym < calMax().slice(0, 7);
+      const cells = []; for (let d = start; d <= end; d = addDays(d, 1)) cells.push(d);
+      const sel = S.calSel && S.calSel.slice(0, 7) === ym ? S.calSel : null;
+      const selL = sel ? (by[sel] || []) : [];
+      body = `<div class="cal-month">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((w) => `<span class="cal-wd">${w}</span>`).join('')}
+        ${cells.map((d) => { const l = by[d] || [], out = d.slice(0, 7) !== ym;
+          return `<button type="button" class="cal-cell ${out ? 'out' : ''} ${d === hoy ? 'today' : ''} ${d === sel ? 'sel' : ''} ${d < hoy ? 'past' : ''}" data-e="calday" data-v="${d}" aria-label="${esc(cap(wdName(d)) + ' ' + shortDate(d))}${l.length ? ', ' + l.length + ' cosas' : ''}">
+            <b>${Number(d.slice(8))}</b>
+            <span class="cal-mini">${l.slice(0, 3).map((x) => `<i class="k-${x.k} ${x.done ? 'done' : ''}"><span>${esc(x.t)}</span></i>`).join('')}${l.length > 3 ? `<small>+${l.length - 3}</small>` : ''}</span></button>`; }).join('')}</div>
+        ${sel ? `<div class="cal-selday"><div class="small bold">${esc(cap(wdName(sel)))} ${esc(shortDate(sel))}</div>${selL.length ? `<div class="cal-items">${selL.map(calChip).join('')}</div>` : '<p class="small muted" style="margin:4px 0 0">Nada este día.</p>'}</div>` : '<p class="tiny muted cal-sum">Toca un día para ver qué hay.</p>'}`;
+    }
+    return `<section class="card cal" aria-label="Calendario de entregas y exámenes">
+      <div class="cal-top">
+        <div class="cal-nav">
+          <button type="button" class="cal-arrow" data-e="calnav" data-d="-1" ${prevOk ? '' : 'disabled'} aria-label="${mode === 'week' ? 'Semana anterior' : 'Mes anterior'}">‹</button>
+          <h2 class="cal-title">${esc(title)}</h2>
+          <button type="button" class="cal-arrow" data-e="calnav" data-d="1" ${nextOk ? '' : 'disabled'} aria-label="${mode === 'week' ? 'Semana siguiente' : 'Mes siguiente'}">›</button>
+        </div>
+        <div class="cal-ctrl">
+          <button type="button" class="linkbtn" data-e="caltoday">Hoy</button>
+          <div class="seg mini">${[['week', 'Semana'], ['month', 'Mes']].map(([k, l]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-e="calmode" data-v="${k}">${l}</button>`).join('')}</div>
+        </div>
+      </div>
+      ${legend}${body}</section>`;
+  }
+  function calAction(a, b) {
+    const hoy = todayIso();
+    if (a === 'calmode') {
+      S.calMode = b.dataset.v;
+      if (S.calMode === 'month') S.calMonth = (S.calWeek && S.calWeek.slice(0, 7) > hoy.slice(0, 7) ? S.calWeek : hoy).slice(0, 7);
+      else if (S.calSel) S.calWeek = mondayIso(S.calSel);
+    } else if (a === 'caltoday') { S.calWeek = mondayIso(hoy); S.calMonth = hoy.slice(0, 7); S.calSel = hoy; }
+    else if (a === 'calnav') {
+      const d = Number(b.dataset.d);
+      if ((S.calMode || 'week') === 'week') S.calWeek = addDays(S.calWeek || mondayIso(hoy), 7 * d);
+      else { S.calMonth = addMonths(S.calMonth || hoy.slice(0, 7), d); S.calSel = null; }
+    } else if (a === 'calday') S.calSel = S.calSel === b.dataset.v ? null : b.dataset.v;
+    renderEstudios();
+  }
+
   function certCard(c) {
           const mods = c.modulos || [];
           const total = mods.length || c.total, hechos = mods.length ? mods.filter((m) => m.hecho).length : (c.hechos || 0);
@@ -1283,6 +1407,7 @@
     </div>`;
   }
   function refreshAfterTasks(tareas) {
+    canonSubjects(tareas, S.est && S.est.asignaturas);
     if (S.est) S.est.tareas = tareas;
     if (S.today && Array.isArray(S.today.tareas)) {
       const keep = S.today.tareas.map((x) => x.row);
@@ -1416,6 +1541,7 @@
     if (a === 'tdone') return toggleTask(b.dataset.row);
     if (a === 'filter') { S.estFilter = b.dataset.v; return renderEstudios(); }
     if (a === 'scope') { S.estScope = b.dataset.v; S.estFilter = 'Todas'; return renderEstudios(); }
+    if (/^cal(nav|today|mode|day)$/.test(a)) return calAction(a, b);
     if (a === 'sedit') return openStudy(b.dataset.kind, b.dataset.row);
     if (a === 'mdone') {
       const m = S.est.certs.flatMap((c) => c.modulos || []).find((x) => x.row === Number(b.dataset.row)); if (!m) return;
@@ -1506,6 +1632,7 @@
     if (S.est && !S.est._partial) Object.assign(S.est, { certs: r.certs || [], plan: r.plan || [], cv: r.cv || [], practicas: r.practicas });
     else S.est = normEst({ certs: r.certs, plan: r.plan, cv: r.cv, practicas: r.practicas, asignaturas: [], tareas: [], _partial: true });
     if (S.tab === 'carrera' && !fromCache) renderCarrera();
+    else if (S.tab === 'estudios' && !fromCache && S.est && !S.est._partial) renderEstudios();
   }
   const carOf = (sec) => (S.car ? S.car.items.filter((x) => x.sec === sec) : []);
   function sasCert() { return ((S.est && S.est.certs) || []).find((c) => /sas/i.test(c.codigo)) || null; }

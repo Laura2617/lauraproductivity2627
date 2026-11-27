@@ -1,6 +1,6 @@
 # Laura 26/27 · app personal de productividad
 
-App web instalable (PWA) para iPhone e iPad que uso durante el curso 2026/27 para organizar mi día a día en un solo sitio: **hábitos** (al estilo *Hábitos atómicos*), **gimnasio**, **finanzas personales**, **estudios**, **recetas**, **lectura** y una **revisión semanal**.
+App web instalable (PWA) para iPhone e iPad que uso durante el curso 2026/27 para organizar mi día a día en un solo sitio: **hábitos**, **gimnasio**, **finanzas personales**, **estudios**, **recetas**, **lectura** y una **revisión semanal**.
 
 La construí sin frameworks y sin servidor propio. El backend es **Google Apps Script** y la base de datos es **Google Sheets**, así que no tiene coste de mantenimiento y mis datos se quedan en mi cuenta de Google.
 

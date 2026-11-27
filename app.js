@@ -3,7 +3,7 @@
   'use strict';
   const CFG = window.CONFIG || {};
   const DEMO = !CFG.API_URL;
-  const APP_VERSION = '5.2 · calendario en Uni';
+  const APP_VERSION = '5.3 · 3 semanas y temario';
   const LS = { pin: 'l2627.pin', sound: 'l2627.sound', theme: 'l2627.theme' };
   const $ = (s, el) => (el || document).querySelector(s);
   const view = $('#view'), tabs = $('#tabs'), sheet = $('#sheet'), toastEl = $('#toast'), timerEl = $('#timer'), fab = $('#fab');
@@ -166,6 +166,7 @@
   });
   function go(tab) {
     S.tab = tab; renderTabs(); window.scrollTo(0, 0);
+    const appEl = document.getElementById('app'); if (appEl) appEl.classList.toggle('wide', tab === 'estudios');
     if (tab === 'hoy') loadToday();
     else if (tab === 'gym') loadGym();
     else if (tab === 'mas') loadMas();
@@ -1164,7 +1165,7 @@
         <button type="button" class="pill addpill" data-e="tnew">${icon('plus')}Tarea</button></header>
       <button type="button" class="linkbtn" data-e="tbulk" style="align-self:flex-start;margin:-6px 0 -6px">📋 Añadir varias tareas de golpe</button>
       <div class="seg" role="tablist">${['Uni', 'Personal', 'Todo'].map((k) => `<button type="button" class="${S.estScope === k ? 'on' : ''}" data-e="scope" data-v="${k}">${k === 'Uni' ? '🎓 Uni' : k === 'Personal' ? '🙋‍♀️ Personal' : 'Todo'} <span class="muted">${pendAll.filter((t) => k === 'Todo' || (k === 'Uni' ? isUni(t) : !isUni(t))).length}</span></button>`).join('')}</div>
-      ${calCard(calItems(e, inScope))}`;
+`;
     const left = `
       <div class="stats">
         <div class="stat"><b>${pend.length}</b><span>pendientes</span></div>
@@ -1176,22 +1177,16 @@
         : `<section class="card empty"><div style="font-size:34px">📚</div><p class="bold" style="margin:6px 0 2px">${f === 'Todas' ? 'No tienes tareas pendientes' : 'Nada pendiente en ' + esc(shortSub(f))}</p><p class="small muted" style="margin:0 0 12px">Apunta aquí cada entrega o examen en cuanto te lo manden.</p><button type="button" class="btn" data-e="tnew">+ Añadir tarea</button></section>`}
       ${done.length ? `<details class="card donebox"><summary class="row between"><span class="bold">Hechas <span class="muted small">(${done.length})</span></span>${icon('chev', 'chev')}</summary><div class="tlist" style="margin-top:8px">${done.map(taskRow).join('')}</div></details>` : ''}`;
     const dPr = e.practicas ? Math.max(0, dDiff(hoy, e.practicas)) : null;
-    const right = `
+    const bottom = `
+      ${temarioCard(e, pend)}
       <section class="est-top">
         <div class="card stat-big"><span class="kicker">Prácticas</span><b>${dPr == null ? '–' : dPr}</b><span class="small muted">días · 1 jun 2027</span></div>
         <div class="card stat-big"><span class="kicker">Media</span><b>${e.media != null ? fmt(e.media, 2) : '–'}</b><span class="small muted">${e.media != null ? 'meta 9' : 'meta 9 · aún sin notas'}</span></div>
       </section>
-      <section class="card"><div class="kicker" style="margin-bottom:4px">Asignaturas</div><div class="list">${e.asignaturas.map((a) => {
-        const n = pend.filter((t) => skey(t.asignatura) === skey(a.nombre)).length;
-        let sub = 'Sin fecha de examen · toca para ponerla', cls = 'muted';
-        if (a.final != null) { sub = 'Nota final ' + fmt(a.final, 2) + (a.estado ? ' · ' + a.estado : ''); cls = a.final >= (a.objetivo || 9) ? 'ok' : 'muted'; }
-        else if (a.examen) { const dx = dDiff(hoy, a.examen); sub = 'Examen ' + shortDate(a.examen) + (dx >= 0 ? ' · ' + (dx === 0 ? 'hoy' : 'en ' + dx + ' días') : ' · hecho'); cls = dx >= 0 && dx <= 14 ? 'late' : dx >= 0 && dx <= 30 ? 'warn' : 'muted'; }
-        return `<button type="button" class="li subj" data-e="sedit" data-kind="asig" data-row="${a.row}"><i class="sdot big" style="background:${subColor(a.nombre)}"></i>
-          <span class="txt"><span class="bold">${esc(shortSub(a.nombre))}${a.notebook ? ' <span class="tiny" title="Tiene NotebookLM">📓</span>' : ''}</span><span class="small ${cls}">${esc(sub)}</span></span>
-          ${n ? `<span class="nbadge" title="${n} tareas pendientes">${n}</span>` : ''}${icon('chev', 'chev')}</button>`;
-      }).join('')}</div></section>
       <button type="button" class="banner tap" data-go="carrera"><span style="font-size:22px">💼</span><span style="flex:1"><b>Certificaciones, CV y prácticas</b><span class="small muted">Ahora están en Carrera</span></span>${icon('chev', 'chev')}</button>`;
-    view.innerHTML = `<div class="est-head">${top}</div><div class="cols"><div>${left}</div><div>${right}</div></div>`;
+    view.innerHTML = `<div class="est-head">${top}</div>
+      <div class="uni-grid"><div class="uni-cal">${calCard(calItems(e, inScope))}</div><div class="uni-tasks">${left}</div></div>
+      <div class="uni-bottom">${bottom}</div>`;
   }
   // ─── CALENDARIO DE UNI (semana / mes) ─────────────────────────
   // Solo entregas, exámenes, presentaciones y pasos de Carrera con fecha
@@ -1244,18 +1239,23 @@
     const legend = `<div class="cal-legend">${['exam', 'ent', 'pres', 'car'].map((k) => `<span><i class="cal-dot k-${k}"></i>${CAL_K[k]}</span>`).join('')}</div>`;
     let title, body, prevOk, nextOk;
     if (mode === 'week') {
-      const mon = S.calWeek, sun = addDays(mon, 6);
-      const [, m1] = mon.split('-'), [, m2] = sun.split('-');
-      title = m1 === m2 ? `${Number(mon.slice(8))} – ${shortDate(sun)}` : `${shortDate(mon)} – ${shortDate(sun)}`;
-      if (mon <= mondayIso(hoy) && sun >= hoy) title = 'Esta semana · ' + title;
-      prevOk = mon > CAL_MIN; nextOk = sun < calMax();
+      const WEEKS = 3;
+      const mon = S.calWeek, sun = addDays(mon, 7 * WEEKS - 1);
+      title = `${shortDate(mon)} – ${shortDate(sun)}`;
+      if (mon === mondayIso(hoy)) title = 'Desde esta semana · ' + title;
+      prevOk = mon > CAL_MIN; nextOk = addDays(mon, 6) < calMax();
       const n = items.filter((x) => x.f >= mon && x.f <= sun && !x.done).length;
-      body = `<div class="cal-week">${Array.from({ length: 7 }, (_, i) => {
-        const d = addDays(mon, i), l = by[d] || [];
-        return `<div class="cal-day ${d === hoy ? 'today' : ''} ${d < hoy ? 'past' : ''} ${l.length ? '' : 'empty'}">
-          <div class="cal-dh"><span>${esc(wdName(d).slice(0, 3))}</span><b>${Number(d.slice(8))}</b>${d === hoy ? '<em>hoy</em>' : ''}</div>
-          <div class="cal-items">${l.length ? l.map(calChip).join('') : '<span class="cal-none">—</span>'}</div></div>`;
-      }).join('')}</div><p class="tiny muted cal-sum">${n ? n + (n === 1 ? ' cosa pendiente' : ' cosas pendientes') + ' esta semana' : 'Nada pendiente esta semana 🎉'}</p>`;
+      body = Array.from({ length: WEEKS }, (_, w) => {
+        const wm = addDays(mon, 7 * w), ws = addDays(wm, 6);
+        const has = items.some((x) => x.f >= wm && x.f <= ws);
+        return `<div class="cal-wk ${has ? '' : 'wk-empty'}"><div class="cal-wkl">${wm === mondayIso(hoy) ? 'Esta semana · ' : ''}${esc(shortDate(wm))} – ${esc(shortDate(ws))}${has ? '' : ' · nada'}</div>
+          <div class="cal-week">${Array.from({ length: 7 }, (_, i) => {
+          const d = addDays(wm, i), l = by[d] || [];
+          return `<div class="cal-day ${d === hoy ? 'today' : ''} ${d < hoy ? 'past' : ''} ${l.length ? '' : 'empty'}">
+            <div class="cal-dh"><span>${esc(wdName(d).slice(0, 3))}</span><b>${Number(d.slice(8))}</b>${d.slice(8) === '01' || (w === 0 && i === 0) ? `<small>${esc(shortDate(d).replace(/^\d+\s*/, ''))}</small>` : ''}${d === hoy ? '<em>hoy</em>' : ''}</div>
+            <div class="cal-items">${l.length ? l.map(calChip).join('') : '<span class="cal-none">—</span>'}</div></div>`;
+        }).join('')}</div></div>`;
+      }).join('') + `<p class="tiny muted cal-sum">${n ? n + (n === 1 ? ' cosa pendiente' : ' cosas pendientes') + ' en estas 3 semanas' : 'Nada pendiente en estas 3 semanas 🎉'}</p>`;
     } else {
       const ym = S.calMonth, first = ym + '-01';
       const start = mondayIso(first);
@@ -1276,13 +1276,13 @@
     return `<section class="card cal" aria-label="Calendario de entregas y exámenes">
       <div class="cal-top">
         <div class="cal-nav">
-          <button type="button" class="cal-arrow" data-e="calnav" data-d="-1" ${prevOk ? '' : 'disabled'} aria-label="${mode === 'week' ? 'Semana anterior' : 'Mes anterior'}">‹</button>
+          <button type="button" class="cal-arrow" data-e="calnav" data-d="-1" ${prevOk ? '' : 'disabled'} aria-label="${mode === 'week' ? 'Una semana antes' : 'Mes anterior'}">‹</button>
           <h2 class="cal-title">${esc(title)}</h2>
-          <button type="button" class="cal-arrow" data-e="calnav" data-d="1" ${nextOk ? '' : 'disabled'} aria-label="${mode === 'week' ? 'Semana siguiente' : 'Mes siguiente'}">›</button>
+          <button type="button" class="cal-arrow" data-e="calnav" data-d="1" ${nextOk ? '' : 'disabled'} aria-label="${mode === 'week' ? 'Una semana después' : 'Mes siguiente'}">›</button>
         </div>
         <div class="cal-ctrl">
           <button type="button" class="linkbtn" data-e="caltoday">Hoy</button>
-          <div class="seg mini">${[['week', 'Semana'], ['month', 'Mes']].map(([k, l]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-e="calmode" data-v="${k}">${l}</button>`).join('')}</div>
+          <div class="seg mini">${[['week', '3 semanas'], ['month', 'Mes']].map(([k, l]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-e="calmode" data-v="${k}">${l}</button>`).join('')}</div>
         </div>
       </div>
       ${legend}${body}</section>`;
@@ -1300,6 +1300,82 @@
       else { S.calMonth = addMonths(S.calMonth || hoy.slice(0, 7), d); S.calSel = null; }
     } else if (a === 'calday') S.calSel = S.calSel === b.dataset.v ? null : b.dataset.v;
     renderEstudios();
+  }
+
+
+  // ─── TEMARIO POR ASIGNATURA ───────────────────────────────────
+  // Se guarda en la hoja Carrera (sección «asig»): temas, vistos/apuntes, estudiados, me los sé y proyecto
+  const TEM_F = [['vistos', 'Vistos / apuntes', '📝'], ['estudiados', 'Estudiados', '📚'], ['sabidos', 'Me los sé', '🧠']];
+  const PROY = ['Pendiente', 'Expuesto', 'Sin proyecto'];
+  S.temLocal = S.temLocal || {};
+  function temOf(nombre) {
+    const k = skey(nombre);
+    if (S.temLocal[k]) return S.temLocal[k];
+    const it = carOf('asig').find((x) => skey(x.d.nombre) === k);
+    return it ? Object.assign({ id: it.id }, it.d) : { nombre, temas: 0, vistos: 0, estudiados: 0, sabidos: 0, proyecto: '' };
+  }
+  function temarioCard(e, pend) {
+    const hoy = todayIso();
+    const subs = e.asignaturas.filter((a) => a.final == null || a.estado === 'Cursando');
+    if (!subs.length) return '';
+    const cards = subs.map((a, idx) => {
+      const t = temOf(a.nombre), N = Number(t.temas) || 0;
+      const subTasks = e.tareas.filter((x) => skey(x.asignatura) === skey(a.nombre));
+      const pres = subTasks.filter((x) => calKind(x) === 'pres').sort(byDue);
+      const nextPres = pres.find((x) => !x.hecha && x.fecha);
+      let proy = t.proyecto, hint = '';
+      if (!proy && pres.length) proy = pres.every((x) => x.hecha) ? 'Expuesto' : 'Pendiente';
+      if (proy === 'Pendiente' && nextPres) hint = ' · ' + shortDate(nextPres.fecha);
+      const nTask = pend.filter((x) => skey(x.asignatura) === skey(a.nombre)).length;
+      let ex = '';
+      if (a.examen) { const dx = dDiff(hoy, a.examen); ex = dx >= 0 ? `<span class="tem-ex ${dx <= 14 ? 'late' : dx <= 30 ? 'warn' : ''}">Examen ${esc(shortDate(a.examen))} · ${dx === 0 ? 'hoy' : dx + ' d'}</span>` : `<span class="tem-ex muted">Examen hecho</span>`; }
+      const bar = (f, l, emo) => { const v = Number(t[f]) || 0, pc = N ? Math.min(1, v / N) : 0;
+        return `<div class="tem-row"><span class="tem-l">${emo} ${l}</span><div class="bar tem-bar"><i style="width:${pc * 100}%;background:${subColor(a.nombre)}"></i></div>
+          <span class="tem-st"><button type="button" data-e="tstep" data-i="${idx}" data-f="${f}" data-d="-1" aria-label="${l}: uno menos">−</button><b>${v}${N ? '/' + N : ''}</b><button type="button" data-e="tstep" data-i="${idx}" data-f="${f}" data-d="1" aria-label="${l}: uno más">+</button></span></div>`; };
+      return `<article class="card tem-card">
+        <div class="tem-head"><button type="button" class="tem-name" data-e="sedit" data-kind="asig" data-row="${a.row}"><i class="sdot big" style="background:${subColor(a.nombre)}"></i><span><b>${esc(shortSub(a.nombre))}</b>${ex || '<span class="tem-ex muted">Sin fecha de examen</span>'}</span></button>
+          ${nTask ? `<span class="nbadge" title="${nTask} tareas pendientes">${nTask}</span>` : ''}</div>
+        <div class="tem-row tem-total"><span class="tem-l">Temas en total</span><span class="tem-st"><button type="button" data-e="tstep" data-i="${idx}" data-f="temas" data-d="-1" aria-label="Un tema menos">−</button><b>${N || '–'}</b><button type="button" data-e="tstep" data-i="${idx}" data-f="temas" data-d="1" aria-label="Un tema más">+</button></span></div>
+        ${N ? TEM_F.map(([f, l, emo]) => bar(f, l, emo)).join('') : '<p class="small muted" style="margin:2px 0">Pon cuántos temas tiene con el + para empezar a contar.</p>'}
+        <button type="button" class="tem-proy p-${(proy || 'none').replace(/\s/g, '')}" data-e="tproy" data-i="${idx}">Proyecto: <b>${esc(proy || 'sin definir')}${esc(hint)}</b></button>
+      </article>`;
+    }).join('');
+    const tot = subs.reduce((acc, a) => { const t = temOf(a.nombre); acc.n += Number(t.temas) || 0; acc.s += Math.min(Number(t.sabidos) || 0, Number(t.temas) || 0); return acc; }, { n: 0, s: 0 });
+    return `<section class="group"><div class="section-title"><h2>Temario por asignatura</h2><span class="muted small">${tot.n ? 'Te sabes ' + tot.s + ' de ' + tot.n + ' temas' : 'toca + para empezar'}</span></div>
+      <div class="tem-grid">${cards}</div></section>`;
+  }
+  const temBusy = {}, temDirty = {}, temTimer = {};
+  async function temSave(nombre) {
+    const k = skey(nombre);
+    if (temBusy[k]) { temDirty[k] = true; return; }
+    temBusy[k] = true;
+    const t = S.temLocal[k];
+    try {
+      const d = { nombre, temas: Number(t.temas) || 0, vistos: Number(t.vistos) || 0, estudiados: Number(t.estudiados) || 0, sabidos: Number(t.sabidos) || 0, proyecto: t.proyecto || '' };
+      const r = await api('carreraSave', { sec: 'asig', id: t.id || '', d }, true);
+      const it = (r.items || []).find((x) => x.sec === 'asig' && skey(x.d.nombre) === k);
+      if (it) S.temLocal[k].id = it.id;
+      S.car = { items: r.items || [], hoy: r.hoy }; cSet('car', r);
+    } catch (err) { toast(/secci[oó]n/i.test(err.message) ? 'Falta actualizar el Code.gs para guardar el temario' : err.message, true); }
+    temBusy[k] = false;
+    if (temDirty[k]) { temDirty[k] = false; temSave(nombre); }
+  }
+  function temAction(a, b) {
+    const e = S.est; if (!e) return;
+    const subs = e.asignaturas.filter((x) => x.final == null || x.estado === 'Cursando');
+    const asig = subs[Number(b.dataset.i)]; if (!asig) return;
+    const k = skey(asig.nombre);
+    const t = S.temLocal[k] = Object.assign({}, temOf(asig.nombre));
+    if (a === 'tstep') {
+      const f = b.dataset.f, d = Number(b.dataset.d);
+      if (f === 'temas') { t.temas = Math.max(0, (Number(t.temas) || 0) + d); TEM_F.forEach(([g]) => { t[g] = Math.min(Number(t[g]) || 0, t.temas); }); }
+      else t[f] = Math.max(0, Math.min(Number(t.temas) || 0, (Number(t[f]) || 0) + d));
+    } else if (a === 'tproy') {
+      const cur = t.proyecto || '';
+      t.proyecto = PROY[(PROY.indexOf(cur) + 1) % PROY.length];
+    }
+    renderEstudios();
+    clearTimeout(temTimer[k]); temTimer[k] = setTimeout(() => temSave(asig.nombre), 700);
   }
 
   function certCard(c) {
@@ -1542,6 +1618,7 @@
     if (a === 'filter') { S.estFilter = b.dataset.v; return renderEstudios(); }
     if (a === 'scope') { S.estScope = b.dataset.v; S.estFilter = 'Todas'; return renderEstudios(); }
     if (/^cal(nav|today|mode|day)$/.test(a)) return calAction(a, b);
+    if (a === 'tstep' || a === 'tproy') return temAction(a, b);
     if (a === 'sedit') return openStudy(b.dataset.kind, b.dataset.row);
     if (a === 'mdone') {
       const m = S.est.certs.flatMap((c) => c.modulos || []).find((x) => x.row === Number(b.dataset.row)); if (!m) return;

@@ -866,3 +866,49 @@ details.fold[open] .chev { transform: rotate(90deg); }
   .cal-mini small { line-height: 1.2; }
   .cal-selday .cal-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 }
+
+/* v5.3 · 3 semanas + tareas al lado + temario */
+.uni-grid { display: flex; flex-direction: column; gap: 22px; }
+.uni-tasks { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.uni-bottom { display: flex; flex-direction: column; gap: 22px; margin-top: 26px; }
+.cal-wk { display: flex; flex-direction: column; gap: 4px; }
+.cal-wk + .cal-wk { margin-top: 8px; padding-top: 8px; border-top: 2px solid var(--line); }
+.cal-wkl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.cal-dh small { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+/* En el móvil: sin días vacíos (salvo hoy) para no hacer tanto scroll */
+@media (max-width: 819px) {
+  .cal-day.empty:not(.today) { display: none; }
+  .cal-wk.wk-empty .cal-week { display: none; }
+}
+@media (min-width: 1000px) {
+  .uni-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(330px, 1fr); gap: 20px; align-items: start; }
+  .uni-tasks { position: sticky; top: 12px; max-height: calc(100dvh - 110px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; scrollbar-width: thin; }
+  .uni-tasks .chips.scroll { flex-wrap: wrap; overflow: visible; }
+}
+@media (min-width: 820px) {
+  .cal-week .cal-day, .cal-week .cal-day.empty { min-height: 104px; }
+}
+/* Temario */
+.tem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.tem-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; }
+.tem-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.tem-name { display: flex; align-items: flex-start; gap: 10px; border: none; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.tem-name > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tem-name b { font-size: 16px; }
+.tem-name .sdot.big { margin-top: 5px; }
+.tem-ex { font-size: 12.5px; }
+.tem-ex.late { color: var(--coral); font-weight: 600; } .tem-ex.warn { color: var(--amber); font-weight: 600; }
+.tem-row { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.tem-total { grid-template-columns: 1fr auto; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.tem-l { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.tem-bar { height: 8px; border-radius: 4px; }
+.tem-st { display: inline-flex; align-items: center; gap: 4px; }
+.tem-st b { min-width: 38px; text-align: center; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.tem-st button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); font-size: 17px; line-height: 1; cursor: pointer; color: var(--ink); display: grid; place-items: center; padding: 0 0 2px; }
+.tem-st button:active { background: var(--soft); }
+.tem-proy { align-self: flex-start; border: none; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; background: var(--soft); color: var(--ink); }
+.tem-proy.p-Pendiente { background: var(--k-pres-soft); color: var(--k-pres); }
+.tem-proy.p-Expuesto { background: var(--k-car-soft); color: var(--k-car); }
+.tem-proy.p-Sinproyecto, .tem-proy.p-none { color: var(--muted); }
+#app.wide { max-width: 1480px; }
+@media (min-width: 1000px) { .uni-grid { grid-template-columns: minmax(0, 2.3fr) minmax(340px, 1fr); } }

@@ -912,3 +912,24 @@ details.fold[open] .chev { transform: rotate(90deg); }
 .tem-proy.p-Sinproyecto, .tem-proy.p-none { color: var(--muted); }
 #app.wide { max-width: 1480px; }
 @media (min-width: 1000px) { .uni-grid { grid-template-columns: minmax(0, 2.3fr) minmax(340px, 1fr); } }
+
+
+/* v5.4 · Navidad: lista de temas para tachar */
+.nav-grid { display: flex; flex-direction: column; gap: 12px; }
+.nsec summary { list-style: none; cursor: pointer; }
+.nsec summary::-webkit-details-marker { display: none; }
+.nsec[open] summary .chev { transform: rotate(90deg); }
+.nsec summary .chev { transition: transform .15s; }
+.nname { display: block; font-size: 17px; line-height: 1.25; }
+.nsub { display: block; margin-top: 2px; }
+.nsec.full .bar > i { background: var(--green); }
+.ntask { align-items: flex-start; padding: 12px 0; }
+.nbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.ntext { border: none; background: none; padding: 0; text-align: left; width: 100%; }
+.ntask .tname { -webkit-line-clamp: 4; }
+.ntask .due { padding-top: 8px; }
+.navchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.navchip { min-height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 13px; font-weight: 600; }
+.navchip.on { background: var(--green-soft); border-color: transparent; color: var(--green); }
+.ntask.rep .check.on { background: var(--green); border-color: var(--green); }
+@media (min-width: 900px) { .nav-grid { display: block; columns: 2; column-gap: 16px; } .nsec { break-inside: avoid; margin-bottom: 14px; } }

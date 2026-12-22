@@ -3,11 +3,11 @@
   'use strict';
   const CFG = window.CONFIG || {};
   const DEMO = !CFG.API_URL;
-  const APP_VERSION = '5.3 · 3 semanas y temario';
+  const APP_VERSION = '5.4 · lista de Navidad';
   const LS = { pin: 'l2627.pin', sound: 'l2627.sound', theme: 'l2627.theme' };
   const $ = (s, el) => (el || document).querySelector(s);
   const view = $('#view'), tabs = $('#tabs'), sheet = $('#sheet'), toastEl = $('#toast'), timerEl = $('#timer'), fab = $('#fab');
-  const MAIN = ['hoy', 'estudios', 'carrera', 'progreso', 'gym', 'dinero', 'recetas', 'biblioteca'];
+  const MAIN = ['hoy', 'navidad', 'estudios', 'carrera', 'progreso', 'gym', 'dinero', 'recetas', 'biblioteca'];
 
   const S = { pin: store('get', LS.pin), tab: 'hoy', fecha: null, today: null, meta: null, gym: null, gymMode: '60', gymRutina: null,
     pending: 0, seq: 0, add: null, est: null, modOpen: {}, coc: null, cocTab: 'menu', recFilter: 'Todas', bib: null, bibTab: 'libros', des: null, desTab: 'pend', rev: null, revDraft: null, form: null, picker: null, din: null, dinCat: '', fix: null, prog: null, progHabit: null, progMonth: null, estFilter: 'Todas', estScope: 'Uni', car: null, panPer: '7d', momOpen: {}, estOpen: {}, task: null, sedit: null, timer: null, soundLocal: store('get', LS.sound) !== 'off' };
@@ -30,6 +30,7 @@
   const emojiOf = (name) => { const m = String(name).match(/^(\p{Extended_Pictographic}️?)\s*/u); return m ? m[1] : '•'; };
   const labelOf = (name) => String(name).replace(/^(\p{Extended_Pictographic}️?)\s*/u, '');
   const ICON = {
+    navidad: 'M4 6l1.5 1.5L8 5 M4 12l1.5 1.5L8 11 M4 18l1.5 1.5L8 17 M12 6.5h8 M12 12.5h8 M12 18.5h8',
     hoy: 'M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6l1.4 1.4 M17 17l1.4 1.4 M5.6 18.4L7 17 M17 7l1.4-1.4 M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z',
     gym: 'M6 7v10 M18 7v10 M3 10v4 M21 10v4 M6 12h12', plus: 'M12 5v14 M5 12h14',
     recetas: 'M4 11h16v2a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7z M2 11h20 M9 7c0-2 2-2 2-4 M14 7c0-2 2-2 2-4',
@@ -110,11 +111,11 @@
   }
 
   function renderTabs() {
-    const t = [['hoy', 'Hoy'], ['estudios', 'Uni'], ['carrera', 'Carrera'], ['progreso', 'Panel'], ['gym', 'Gym'], ['dinero', 'Dinero'], ['recetas', 'Recetas'], ['biblioteca', 'Biblioteca']];
+    const t = [['hoy', 'Hoy'], ['navidad', 'Navidad'], ['estudios', 'Uni'], ['carrera', 'Carrera'], ['progreso', 'Panel'], ['gym', 'Gym'], ['dinero', 'Dinero'], ['recetas', 'Recetas'], ['biblioteca', 'Biblioteca']];
     tabs.innerHTML = `<div class="tabs-in">${t.map(([k, l]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''}>${icon(k)}<span>${l}</span></button>`).join('')}</div>`;
     const on = tabs.querySelector('.on'), box = tabs.firstElementChild;
     if (on && box && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
-    fab.hidden = !S.pin || ['gym', 'vision', 'plan'].includes(S.tab);
+    fab.hidden = !S.pin || ['gym', 'vision', 'plan', 'navidad'].includes(S.tab);
   }
   fab.innerHTML = icon('plus');
   fab.addEventListener('click', () => { unlockAudio(); openAdd(); });
@@ -126,7 +127,7 @@
     h.insertAdjacentHTML('beforeend', `<button type="button" class="avatar" data-go="mas" aria-label="Más secciones y ajustes">${icon('grid')}</button>`);
     paintHero();
   }).observe(view, { childList: true });
-  const HERO_AREAS = { estudios: ['Estudios'], carrera: ['Carrera', 'Empleable', 'Estudios'], gym: ['Cuerpo'], dinero: ['Canadá', 'Sueños'], progreso: ['Disfrutar', 'Sueños', 'Cuerpo'], recetas: ['Sueños', 'Disfrutar', 'Cuerpo'], biblioteca: ['Estudios', 'Carrera', 'Disfrutar'] };
+  const HERO_AREAS = { navidad: ['Estudios', 'Carrera'], estudios: ['Estudios'], carrera: ['Carrera', 'Empleable', 'Estudios'], gym: ['Cuerpo'], dinero: ['Canadá', 'Sueños'], progreso: ['Disfrutar', 'Sueños', 'Cuerpo'], recetas: ['Sueños', 'Disfrutar', 'Cuerpo'], biblioteca: ['Estudios', 'Carrera', 'Disfrutar'] };
   function visionCache() { if (S.vision) return S.vision; try { return JSON.parse(store('get', 'l2627.vision') || 'null'); } catch (e) { return null; } }
   function heroId(tab) {
     if (store('get', 'l2627.hero') === 'off') return null;
@@ -175,6 +176,7 @@
     else if (tab === 'progreso') { if (S.prog) renderProgreso(); loadProgreso(); }
     else if (tab === 'estudios') { const full = S.est && !S.est._partial; if (full) renderEstudios(); else S.est = null; loadEstudios(true); }
     else if (tab === 'carrera') loadCarrera();
+    else if (tab === 'navidad') loadNavidad();
     else if (tab === 'recetas') { if (S.coc) renderCocina(); loadCocina(); }
     else if (tab === 'biblioteca') { if (S.bib) renderBiblioteca(); loadBiblioteca(); }
     else if (tab === 'deseos') { if (S.des) renderDeseos(); loadDeseos(); }
@@ -1711,7 +1713,7 @@
     if (S.tab === 'carrera' && !fromCache) renderCarrera();
     else if (S.tab === 'estudios' && !fromCache && S.est && !S.est._partial) renderEstudios();
   }
-  const carOf = (sec) => (S.car ? S.car.items.filter((x) => x.sec === sec) : []);
+  const carOf = (sec) => (S.car ? S.car.items.filter((x) => x.sec === sec && !(x.d && x.d.nav)) : []);
   function sasCert() { return ((S.est && S.est.certs) || []).find((c) => /sas/i.test(c.codigo)) || null; }
   const sasGot = () => { const c = sasCert(); return !!(c && c.estado === '✅ Conseguida'); };
   const dots = (a, o) => Array.from({ length: 5 }, (_, k) => `<i class="${k < a ? 'on' : k < o ? 'goal' : ''}"></i>`).join('');
@@ -2671,6 +2673,93 @@
     }
   });
 
+  // ─── NAVIDAD: lista de temas para tachar ─────────────────────
+  // Se guarda en la hoja Carrera, en dos filas que no salen en la pestaña Carrera:
+  //   nav:'def' → asignaturas y temas (la app solo la lee)   ·   nav:'ok' → lo marcado, p. ej. "v1 v1r c0p"
+  // Marcas: v1 = estudiado · v1r = repasado · v1p = PowerPoint · v1w = Word o temario
+  S.navOpen = S.navOpen || null;
+  let navP = cGet('navp') || {}, navBusy = false, navTimer = null, navErr = false; // cambios aún sin guardar
+  const navRow = (k) => (S.car ? S.car.items.find((x) => x.d && x.d.nav === k) : null);
+  const navSaved = () => { const o = navRow('ok'); return new Set(String((o && o.d.ok) || '').split(' ').filter(Boolean)); };
+  function navMerge(set, ch) { Object.keys(ch).forEach((k) => { if (ch[k]) set.add(k); else set.delete(k); }); return set; }
+  const navSet = () => navMerge(navSaved(), navP);
+  function navApply(r) { S.car = { items: r.items || [], hoy: r.hoy }; cSet('car', r); }
+  async function loadNavidad() {
+    if (!S.car) { const c = cGet('car'); if (c && c.items) S.car = { items: c.items, hoy: c.hoy }; }
+    if (navRow('def')) renderNavidad(); else skeleton();
+    try { navApply(await api('carrera', {}, true)); if (S.tab === 'navidad') renderNavidad(); if (Object.keys(navP).length) navSave(); }
+    catch (e) { if (S.tab === 'navidad' && S.pin && !navRow('def')) view.innerHTML = errBox(e.message, 'reload-nav'); else if (S.pin) toast(e.message, true); }
+  }
+  async function navSave() {
+    if (navBusy) return;
+    navBusy = true; navErr = false; setSaving(true);
+    const ch = Object.assign({}, navP);
+    try {
+      navApply(await api('carrera', {}, true)); // lo último guardado, por si has marcado algo en otro dispositivo
+      const o = navRow('ok');
+      const d = Object.assign({ nav: 'ok', nombre: 'Lista de Navidad: marcados (la usa la app, no borrar)', estado: 'En curso' }, o && o.d, { ok: Array.from(navMerge(navSaved(), ch)).sort().join(' ') });
+      navApply(await api('carreraSave', { sec: 'proy', id: o ? o.id : '', d }, true));
+      Object.keys(ch).forEach((k) => { if (navP[k] === ch[k]) delete navP[k]; });
+      cSet('navp', navP);
+    } catch (e) { navErr = true; toast('Sin guardar todavía: ' + e.message, true); }
+    navBusy = false; if (!S.pending) setSaving(false);
+    if (S.tab === 'navidad') renderNavidad();
+    if (!navErr && Object.keys(navP).length) navSave();
+  }
+  window.addEventListener('online', () => { if (S.pin && Object.keys(navP).length) navSave(); });
+  function renderNavidad() {
+    const def = navRow('def'), hoy = todayIso();
+    const head = `<header class="head"><div><div class="muted small">Hasta el 23 de enero</div><h1>Navidad</h1></div></header>`;
+    if (!def) { view.innerHTML = head + '<div class="card"><p class="bold">Todavía no hay lista</p><p class="muted small">Falta la fila con los temas en la hoja Carrera.</p></div>'; return; }
+    const secs = def.d.sec || [], ok = navSet();
+    const all = [].concat(...secs.map((s) => s.i)), done = all.filter((x) => ok.has(x[0])).length;
+    const temas = [].concat(...secs.filter((s) => !s.tr).map((s) => s.i.filter((x) => x[2])));
+    const temLeft = temas.filter((x) => !ok.has(x[0])).length;
+    const trab = [].concat(...secs.filter((s) => s.tr).map((s) => s.i)), trabLeft = trab.filter((x) => !ok.has(x[0])).length;
+    const next = secs.filter((s) => s.ex && s.ex >= hoy)[0], dn = next ? dDiff(hoy, next.ex) : null;
+    if (!S.navOpen) { S.navOpen = {}; secs.forEach((s) => { if (s.tr || s === next) S.navOpen[s.k] = true; }); }
+    const chip = (id, l) => { const on = ok.has(id); return `<button type="button" class="navchip ${on ? 'on' : ''}" data-n="mark" data-id="${id}" aria-pressed="${on}">${on ? '✓ ' : ''}${esc(l)}</button>`; };
+    const line = (s, x) => {
+      const on = ok.has(x[0]), rep = ok.has(x[0] + 'r');
+      const late = s.tr && !on && x[2] < hoy;
+      const chips = s.tr || !x[2] ? '' : `<span class="navchips">${x[2] === 2 ? chip(x[0] + 'p', 'PowerPoint') + chip(x[0] + 'w', s.f2 || 'Word') : ''}${chip(x[0] + 'r', 'Repasado')}</span>`;
+      return `<div class="task ntask ${on ? 'done' : ''} ${rep ? 'rep' : ''}"><button type="button" class="check sm ${on ? 'on' : ''}" data-n="mark" data-id="${x[0]}" aria-pressed="${on}" aria-label="${on ? 'Desmarcar' : 'Marcar hecho'}: ${esc(x[1])}">${on ? icon('check') : ''}</button>
+        <div class="nbody"><button type="button" class="ntext" data-n="mark" data-id="${x[0]}" tabindex="-1"><span class="tname">${esc(x[1])}</span></button>${chips}</div>
+        ${s.tr ? `<span class="due ${late ? 'late' : ''}">${shortDate(x[2])}</span>` : ''}</div>`;
+    };
+    view.innerHTML = `${head}
+      ${DEMO ? '<div class="demo-banner">Modo demo: no se guarda.</div>' : ''}
+      ${navErr ? '<button type="button" class="banner warnb" data-n="retry"><span style="flex:1"><b>Hay cambios sin guardar</b><span class="small">Toca para reintentar. No se pierden.</span></span></button>' : ''}
+      <div class="stats">
+        <div class="stat"><b>${temLeft}</b><span>temas por estudiar</span></div>
+        <div class="stat"><b>${trabLeft}</b><span>pasos de trabajos</span></div>
+        <div class="stat ${dn != null && dn <= 7 ? 'warn' : ''}"><b>${dn == null ? '🎉' : dn === 0 ? 'Hoy' : dn + ' d'}</b><span>${next ? 'para ' + esc(next.n) : 'exámenes hechos'}</span></div>
+      </div>
+      <div class="card"><div class="row between" style="margin-bottom:8px"><span class="bold">Llevas ${done} de ${all.length}</span><span class="small muted">${Math.round(done / Math.max(1, all.length) * 100)} %</span></div><div class="bar thick"><i style="width:${done / Math.max(1, all.length) * 100}%"></i></div></div>
+      <div class="nav-grid">${secs.map((s) => {
+        const h = s.i.filter((x) => ok.has(x[0])).length, dx = s.ex ? dDiff(hoy, s.ex) : null, full = h === s.i.length;
+        const sub = s.tr ? 'Con su fecha' : dx < 0 ? 'Examen hecho' : `Examen ${cap(wdName(s.ex)).slice(0, 3).toLowerCase()} ${shortDate(s.ex)} · ${dx === 0 ? 'hoy' : 'en ' + dx + ' d'}`;
+        return `<details class="card nsec ${full ? 'full' : ''}" data-k="${s.k}" ${S.navOpen[s.k] ? 'open' : ''}><summary><div class="row between"><span><b class="nname">${esc(s.n)}</b><span class="small muted nsub">${sub}</span></span><span class="row" style="gap:8px"><span class="small bold">${full ? '✓ ' : ''}${h}/${s.i.length}</span>${icon('chev', 'chev')}</span></div>
+          <div class="bar" style="margin-top:10px"><i style="width:${h / s.i.length * 100}%"></i></div></summary>
+          <div class="tlist" style="margin-top:6px">${s.i.map((x) => line(s, x)).join('')}</div></details>`; }).join('')}</div>`;
+  }
+  view.addEventListener('click', (e) => {
+    if (S.tab !== 'navidad') return;
+    if (e.target.closest('[data-act="reload-nav"]')) return loadNavidad();
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    if (b.dataset.n === 'retry') return navSave();
+    const id = b.dataset.id, ok = navSet(), on = !ok.has(id), base = id.replace(/[rpw]$/, '');
+    navP[id] = on;
+    if (on && id === base + 'r') navP[base] = true;   // si está repasado, también está estudiado
+    if (!on && id === base) navP[base + 'r'] = false;
+    cSet('navp', navP);
+    const y = window.scrollY; renderNavidad(); window.scrollTo(0, y);
+    const def = navRow('def'), sec = def.d.sec.find((s) => s.i.some((x) => x[0] === base)), now = navSet();
+    if (on && id !== base + 'p' && id !== base + 'w' && sec && !ok.has(base) && sec.i.every((x) => now.has(x[0]))) { toast('¡' + sec.n + ' completo! 🎉'); confetti(); }
+    clearTimeout(navTimer); navTimer = setTimeout(navSave, 700);
+  });
+  view.addEventListener('toggle', (e) => { const d = e.target; if (S.tab === 'navidad' && d.classList && d.classList.contains('nsec') && S.navOpen) S.navOpen[d.dataset.k] = d.open; }, true);
+
   // Si una pantalla falla al pintarse, se enseña el error en esa pantalla (y no se queda la anterior ni se cuelga)
   function guard(fn, act) {
     return function () {
@@ -2683,7 +2772,7 @@
   }
   renderEstudios = guard(renderEstudios, 'reload-est'); renderDinero = guard(renderDinero, 'reload-din'); renderProgreso = guard(renderProgreso, 'reload-prog');
   renderGym = guard(renderGym, 'reload-gym'); renderCocina = guard(renderCocina, 'reload-coc'); renderBiblioteca = guard(renderBiblioteca, 'reload-bib');
-  renderDeseos = guard(renderDeseos, 'reload-des'); renderMas = guard(renderMas, 'reload-mas'); renderPlan = guard(renderPlan, 'reload-plan');
+  renderDeseos = guard(renderDeseos, 'reload-des'); renderNavidad = guard(renderNavidad, 'reload-nav'); renderMas = guard(renderMas, 'reload-mas'); renderPlan = guard(renderPlan, 'reload-plan');
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   start();
 })();

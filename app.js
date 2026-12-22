@@ -3,7 +3,7 @@
   'use strict';
   const CFG = window.CONFIG || {};
   const DEMO = !CFG.API_URL;
-  const APP_VERSION = '5.5 · Navidad nueva';
+  const APP_VERSION = '5.6 · Navidad con niveles y calendario';
   const LS = { pin: 'l2627.pin', sound: 'l2627.sound', theme: 'l2627.theme' };
   const $ = (s, el) => (el || document).querySelector(s);
   const view = $('#view'), tabs = $('#tabs'), sheet = $('#sheet'), toastEl = $('#toast'), timerEl = $('#timer'), fab = $('#fab');
@@ -168,7 +168,7 @@
   });
   function go(tab) {
     S.tab = tab; renderTabs(); window.scrollTo(0, 0);
-    const appEl = document.getElementById('app'); if (appEl) appEl.classList.toggle('wide', tab === 'estudios');
+    const appEl = document.getElementById('app'); if (appEl) appEl.classList.toggle('wide', tab === 'estudios' || tab === 'navidad');
     if (tab === 'hoy') loadToday();
     else if (tab === 'gym') loadGym();
     else if (tab === 'mas') loadMas();
@@ -1181,7 +1181,6 @@
       ${done.length ? `<details class="card donebox"><summary class="row between"><span class="bold">Hechas <span class="muted small">(${done.length})</span></span>${icon('chev', 'chev')}</summary><div class="tlist" style="margin-top:8px">${done.map(taskRow).join('')}</div></details>` : ''}`;
     const dPr = e.practicas ? Math.max(0, dDiff(hoy, e.practicas)) : null;
     const bottom = `
-      ${temarioCard(e, pend)}
       <section class="est-top">
         <div class="card stat-big"><span class="kicker">Prácticas</span><b>${dPr == null ? '–' : dPr}</b><span class="small muted">días · 1 jun 2027</span></div>
         <div class="card stat-big"><span class="kicker">Media</span><b>${e.media != null ? fmt(e.media, 2) : '–'}</b><span class="small muted">${e.media != null ? 'meta 9' : 'meta 9 · aún sin notas'}</span></div>
@@ -1305,81 +1304,6 @@
     renderEstudios();
   }
 
-
-  // ─── TEMARIO POR ASIGNATURA ───────────────────────────────────
-  // Se guarda en la hoja Carrera (sección «asig»): temas, vistos/apuntes, estudiados, me los sé y proyecto
-  const TEM_F = [['vistos', 'Vistos / apuntes', '📝'], ['estudiados', 'Estudiados', '📚'], ['sabidos', 'Me los sé', '🧠']];
-  const PROY = ['Pendiente', 'Expuesto', 'Sin proyecto'];
-  S.temLocal = S.temLocal || {};
-  function temOf(nombre) {
-    const k = skey(nombre);
-    if (S.temLocal[k]) return S.temLocal[k];
-    const it = carOf('asig').find((x) => skey(x.d.nombre) === k);
-    return it ? Object.assign({ id: it.id }, it.d) : { nombre, temas: 0, vistos: 0, estudiados: 0, sabidos: 0, proyecto: '' };
-  }
-  function temarioCard(e, pend) {
-    const hoy = todayIso();
-    const subs = e.asignaturas.filter((a) => a.final == null || a.estado === 'Cursando');
-    if (!subs.length) return '';
-    const cards = subs.map((a, idx) => {
-      const t = temOf(a.nombre), N = Number(t.temas) || 0;
-      const subTasks = e.tareas.filter((x) => skey(x.asignatura) === skey(a.nombre));
-      const pres = subTasks.filter((x) => calKind(x) === 'pres').sort(byDue);
-      const nextPres = pres.find((x) => !x.hecha && x.fecha);
-      let proy = t.proyecto, hint = '';
-      if (!proy && pres.length) proy = pres.every((x) => x.hecha) ? 'Expuesto' : 'Pendiente';
-      if (proy === 'Pendiente' && nextPres) hint = ' · ' + shortDate(nextPres.fecha);
-      const nTask = pend.filter((x) => skey(x.asignatura) === skey(a.nombre)).length;
-      let ex = '';
-      if (a.examen) { const dx = dDiff(hoy, a.examen); ex = dx >= 0 ? `<span class="tem-ex ${dx <= 14 ? 'late' : dx <= 30 ? 'warn' : ''}">Examen ${esc(shortDate(a.examen))} · ${dx === 0 ? 'hoy' : dx + ' d'}</span>` : `<span class="tem-ex muted">Examen hecho</span>`; }
-      const bar = (f, l, emo) => { const v = Number(t[f]) || 0, pc = N ? Math.min(1, v / N) : 0;
-        return `<div class="tem-row"><span class="tem-l">${emo} ${l}</span><div class="bar tem-bar"><i style="width:${pc * 100}%;background:${subColor(a.nombre)}"></i></div>
-          <span class="tem-st"><button type="button" data-e="tstep" data-i="${idx}" data-f="${f}" data-d="-1" aria-label="${l}: uno menos">−</button><b>${v}${N ? '/' + N : ''}</b><button type="button" data-e="tstep" data-i="${idx}" data-f="${f}" data-d="1" aria-label="${l}: uno más">+</button></span></div>`; };
-      return `<article class="card tem-card">
-        <div class="tem-head"><button type="button" class="tem-name" data-e="sedit" data-kind="asig" data-row="${a.row}"><i class="sdot big" style="background:${subColor(a.nombre)}"></i><span><b>${esc(shortSub(a.nombre))}</b>${ex || '<span class="tem-ex muted">Sin fecha de examen</span>'}</span></button>
-          ${nTask ? `<span class="nbadge" title="${nTask} tareas pendientes">${nTask}</span>` : ''}</div>
-        <div class="tem-row tem-total"><span class="tem-l">Temas en total</span><span class="tem-st"><button type="button" data-e="tstep" data-i="${idx}" data-f="temas" data-d="-1" aria-label="Un tema menos">−</button><b>${N || '–'}</b><button type="button" data-e="tstep" data-i="${idx}" data-f="temas" data-d="1" aria-label="Un tema más">+</button></span></div>
-        ${N ? TEM_F.map(([f, l, emo]) => bar(f, l, emo)).join('') : '<p class="small muted" style="margin:2px 0">Pon cuántos temas tiene con el + para empezar a contar.</p>'}
-        <button type="button" class="tem-proy p-${(proy || 'none').replace(/\s/g, '')}" data-e="tproy" data-i="${idx}">Proyecto: <b>${esc(proy || 'sin definir')}${esc(hint)}</b></button>
-      </article>`;
-    }).join('');
-    const tot = subs.reduce((acc, a) => { const t = temOf(a.nombre); acc.n += Number(t.temas) || 0; acc.s += Math.min(Number(t.sabidos) || 0, Number(t.temas) || 0); return acc; }, { n: 0, s: 0 });
-    return `<section class="group"><div class="section-title"><h2>Temario por asignatura</h2><span class="muted small">${tot.n ? 'Te sabes ' + tot.s + ' de ' + tot.n + ' temas' : 'toca + para empezar'}</span></div>
-      <div class="tem-grid">${cards}</div></section>`;
-  }
-  const temBusy = {}, temDirty = {}, temTimer = {};
-  async function temSave(nombre) {
-    const k = skey(nombre);
-    if (temBusy[k]) { temDirty[k] = true; return; }
-    temBusy[k] = true;
-    const t = S.temLocal[k];
-    try {
-      const d = { nombre, temas: Number(t.temas) || 0, vistos: Number(t.vistos) || 0, estudiados: Number(t.estudiados) || 0, sabidos: Number(t.sabidos) || 0, proyecto: t.proyecto || '' };
-      const r = await api('carreraSave', { sec: 'asig', id: t.id || '', d }, true);
-      const it = (r.items || []).find((x) => x.sec === 'asig' && skey(x.d.nombre) === k);
-      if (it) S.temLocal[k].id = it.id;
-      S.car = { items: r.items || [], hoy: r.hoy }; cSet('car', r);
-    } catch (err) { toast(/secci[oó]n/i.test(err.message) ? 'Falta actualizar el Code.gs para guardar el temario' : err.message, true); }
-    temBusy[k] = false;
-    if (temDirty[k]) { temDirty[k] = false; temSave(nombre); }
-  }
-  function temAction(a, b) {
-    const e = S.est; if (!e) return;
-    const subs = e.asignaturas.filter((x) => x.final == null || x.estado === 'Cursando');
-    const asig = subs[Number(b.dataset.i)]; if (!asig) return;
-    const k = skey(asig.nombre);
-    const t = S.temLocal[k] = Object.assign({}, temOf(asig.nombre));
-    if (a === 'tstep') {
-      const f = b.dataset.f, d = Number(b.dataset.d);
-      if (f === 'temas') { t.temas = Math.max(0, (Number(t.temas) || 0) + d); TEM_F.forEach(([g]) => { t[g] = Math.min(Number(t[g]) || 0, t.temas); }); }
-      else t[f] = Math.max(0, Math.min(Number(t.temas) || 0, (Number(t[f]) || 0) + d));
-    } else if (a === 'tproy') {
-      const cur = t.proyecto || '';
-      t.proyecto = PROY[(PROY.indexOf(cur) + 1) % PROY.length];
-    }
-    renderEstudios();
-    clearTimeout(temTimer[k]); temTimer[k] = setTimeout(() => temSave(asig.nombre), 700);
-  }
 
   function certCard(c) {
           const mods = c.modulos || [];
@@ -1621,7 +1545,6 @@
     if (a === 'filter') { S.estFilter = b.dataset.v; return renderEstudios(); }
     if (a === 'scope') { S.estScope = b.dataset.v; S.estFilter = 'Todas'; return renderEstudios(); }
     if (/^cal(nav|today|mode|day)$/.test(a)) return calAction(a, b);
-    if (a === 'tstep' || a === 'tproy') return temAction(a, b);
     if (a === 'sedit') return openStudy(b.dataset.kind, b.dataset.row);
     if (a === 'mdone') {
       const m = S.est.certs.flatMap((c) => c.modulos || []).find((x) => x.row === Number(b.dataset.row)); if (!m) return;
@@ -2677,7 +2600,8 @@
   // ─── NAVIDAD: lista de temas para tachar ─────────────────────
   // Se guarda en la hoja Carrera, en dos filas que no salen en la pestaña Carrera:
   //   nav:'def' → asignaturas y temas (la app solo la lee)   ·   nav:'ok' → lo marcado, p. ej. "v1 v1r c0p"
-  // Marcas: v1 = estudiado · v1r = repasado · v1p = PowerPoint · v1w = Word o temario
+  //   nav:'plan' → qué toca cada día
+  // Marcas: v1v = visto · v1 = estudiado · v1r = repasado · v1p = PowerPoint · v1w = Word o temario
   let navP = cGet('navp') || {}, navBusy = false, navTimer = null, navErr = false; // cambios aún sin guardar
   const navRow = (k) => (S.car ? S.car.items.find((x) => x.d && x.d.nav === k) : null);
   const navSaved = () => { const o = navRow('ok'); return new Set(String((o && o.d.ok) || '').split(' ').filter(Boolean)); };
@@ -2709,35 +2633,77 @@
   window.addEventListener('online', () => { if (S.pin && Object.keys(navP).length) navSave(); });
   const NAV_E = { v: '📊', e: '💡', m: '📣', s: '📈', b: '🗄️', d: '🧭', c: '🕊️', t: '📦' };
   S.navOpen = S.navOpen || {};
+  const NAV_L = ['Visto', 'Estudiado', 'Repasado'];
+  const navLvl = (ok, id) => (ok.has(id + 'r') ? 3 : ok.has(id) ? 2 : ok.has(id + 'v') ? 1 : 0);
+  function navPanel(exs, tr, ok, plan, hoy) {
+    const pts = (s, x) => (!s.tr && x[2] ? navLvl(ok, x[0]) / 3 : ok.has(x[0]) ? 1 : 0);
+    const pct = (l) => { let a = 0, n = 0; l.forEach((s) => s.i.forEach((x) => { a += pts(s, x); n++; })); return n ? Math.floor(a / n * 100 + 1e-9) : 0; };
+    const tot = pct(exs.concat(tr)), name = {}; exs.concat(tr).forEach((s) => s.i.forEach((x) => { name[x[0]] = s.n.replace(' (DSS)', '') + ': ' + x[1]; }));
+    const late = [], ahead = [];
+    plan.forEach((p) => (p[4] || []).forEach((id) => { if (p[0] < hoy && !ok.has(id)) late.push(id); if (p[0] > hoy && ok.has(id)) ahead.push(id); }));
+    const st = late.length ? ['late', `Llevas ${late.length} ${late.length === 1 ? 'cosa' : 'cosas'} de retraso`] : ahead.length ? ['good', `Vas por delante: ${ahead.length} ${ahead.length === 1 ? 'cosa adelantada' : 'cosas adelantadas'}`] : ['good', 'Vas al día'];
+    const bar = (s) => { const T = s.i.filter((x) => x[2]), n = Math.max(1, T.length), c = [0, 0, 0, 0]; T.forEach((x) => { c[navLvl(ok, x[0])]++; });
+      return `<button type="button" class="np-row nv-c-${s.k}" data-n="goto" data-k="${s.k}" aria-label="${esc(s.n)}: ${pct([s])} %"><span class="np-n">${NAV_E[s.k] || ''} ${esc(s.n.replace(' (DSS)', '').replace('La Cuestión', 'Cuestión').replace('Regression con ', ''))}</span><span class="np-bar"><i class="l3" style="width:${c[3] / n * 100}%"></i><i class="l2" style="width:${c[2] / n * 100}%"></i><i class="l1" style="width:${c[1] / n * 100}%"></i></span><b>${pct([s])} %</b></button>`; };
+    return `<section class="np"><div class="np-top"><div class="np-big"><b>${tot}<small>%</small></b><span>del total</span></div><div class="np-st ${st[0]}"><b>${st[1]}</b>${late.length ? `<span>${late.slice(0, 2).map((id) => esc(name[id])).join(' · ')}${late.length > 2 ? ' y ' + (late.length - 2) + ' más' : ''}</span>` : '<span>según tu plan de estudio</span>'}</div></div>
+      <div class="np-list">${exs.map(bar).join('')}</div><div class="np-leg"><span><i class="l1"></i>Visto</span><span><i class="l2"></i>Estudiado</span><span><i class="l3"></i>Repasado</span></div></section>`;
+  }
+  function navCal(plan, ok, hoy) {
+    const by = {}; plan.forEach((p) => { (by[p[0]] = by[p[0]] || []).push(p); });
+    const first = plan[0][0], last = plan[plan.length - 1][0], a0 = mondayIso(first), z0 = addDays(mondayIso(last), 6);
+    const now = hoy < first ? first : hoy > last ? last : hoy, mode = S.navCalM || 'all';
+    if (!S.navDay) S.navDay = now;
+    if (!S.navWk) S.navWk = mondayIso(now);
+    const L = { m: 'Mañana', t: 'Tarde', e: 'Examen', o: 'Hoy', x: '' };
+    const slot = (p) => { const done = (p[4] || []).length > 0 && p[4].every((id) => ok.has(id));
+      if (p[1] === 'x') return `<div class="nc-it free"><span class="nc-w">🌿</span><span>${esc(p[3])}</span></div>`;
+      return `<button type="button" class="nc-it nv-c-${p[2]} ${p[1] === 'e' ? 'exam' : ''} ${done ? 'done' : ''}" data-n="goto" data-k="${p[2]}"><span class="nc-w">${p[1] === 'o' ? 'Aparte' : L[p[1]]}</span><span>${esc(p[3])}</span>${done ? icon('check') : ''}</button>`; };
+    const dayT = (d) => `${cap(wdName(d))} ${shortDate(d)}${d === hoy ? ' · hoy' : ''}`;
+    let body;
+    if (mode === 'all') {
+      const cells = []; for (let d = a0; d <= z0; d = addDays(d, 1)) cells.push(d);
+      body = `<div class="nc-grid">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((w) => `<span class="nc-wd">${w}</span>`).join('')}${cells.map((d) => { const l = by[d] || [], ex = l.find((p) => p[1] === 'e'), st = l.filter((p) => p[1] === 'm' || p[1] === 't' || p[1] === 'o');
+        const free = !ex && !st.length && l.some((p) => p[1] === 'x');
+        return `<button type="button" class="nc-cell ${ex ? 'exam nv-c-' + ex[2] : ''} ${d === hoy ? 'today' : ''} ${d === S.navDay ? 'sel' : ''} ${d < hoy ? 'past' : ''} ${l.length ? '' : 'none'}" data-n="day" data-v="${d}" aria-label="${esc(dayT(d))}${ex ? ', examen de ' + esc(ex[3]) : ''}"><b>${Number(d.slice(8))}</b>${ex ? `<span class="nc-e">${NAV_E[ex[2]] || '📝'}</span>` : free ? '<span class="nc-e">🌿</span>' : ''}<span class="nc-dots">${st.map((p) => `<i class="nv-c-${p[2]}"><em>${esc(p[3])}</em></i>`).join('')}</span></button>`; }).join('')}</div>
+        <div class="nc-day"><h3>${esc(dayT(S.navDay))}</h3>${(by[S.navDay] || []).map(slot).join('') || '<p class="muted small">Nada este día.</p>'}</div>`;
+    } else {
+      const w = S.navWk;
+      body = `<div class="nc-nav"><button type="button" data-n="wk" data-d="-7" ${w <= a0 ? 'disabled' : ''} aria-label="Semana anterior">‹</button><b>${shortDate(w)} – ${shortDate(addDays(w, 6))}</b><button type="button" data-n="wk" data-d="7" ${addDays(w, 7) > z0 ? 'disabled' : ''} aria-label="Semana siguiente">›</button></div>
+        <div class="nc-week">${Array.from({ length: 7 }, (_, i) => addDays(w, i)).filter((d) => by[d]).map((d) => `<div class="nc-day ${d < hoy ? 'past' : ''} ${d === hoy ? 'today' : ''}"><h3>${esc(dayT(d))}</h3>${by[d].map(slot).join('')}</div>`).join('')}</div>`;
+    }
+    return `<section class="nc"><div class="nc-top"><h2>Calendario</h2><div class="seg mini">${[['all', 'Todo'], ['week', 'Semana']].map(([k, l]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-n="calm" data-v="${k}">${l}</button>`).join('')}</div></div>${body}</section>`;
+  }
   function renderNavidad() {
     const def = navRow('def'), hoy = todayIso();
     if (!def) { view.innerHTML = '<header class="head"><h1>Navidad</h1></header><div class="card"><p class="bold">Todavía no hay lista</p><p class="muted small">Falta la fila con los temas en la hoja Carrera.</p></div>'; return; }
-    const secs = def.d.sec || [], ok = navSet(), cnt = (l) => l.filter((x) => ok.has(x[0])).length;
-    const all = [].concat(...secs.map((s) => s.i)), exs = secs.filter((s) => !s.tr), tr = secs.filter((s) => s.tr);
+    const secs = def.d.sec || [], ok = navSet(), exs = secs.filter((s) => !s.tr), tr = secs.filter((s) => s.tr);
+    const pr = navRow('plan'), plan = (pr && pr.d.plan) || [];
     const left = [].concat(...exs.map((s) => s.i.filter((x) => x[2]))).filter((x) => !ok.has(x[0])).length;
-    const tick = (id, on, l) => `<button type="button" class="nv-tick ${on ? 'on' : ''}" data-n="mark" data-id="${id}" aria-pressed="${on}" aria-label="${on ? 'Desmarcar' : 'Marcar hecho'}: ${esc(l)}">${on ? icon('check') : ''}</button>`;
+    const tick = (x, on) => `<button type="button" class="nv-tick ${on ? 'on' : ''}" data-n="mark" data-id="${x[0]}" aria-pressed="${on}" aria-label="${on ? 'Desmarcar' : 'Marcar hecho'}: ${esc(x[1])}">${on ? icon('check') : ''}</button>`;
     const mini = (id, l) => { const on = ok.has(id); return `<button type="button" class="nv-mini ${on ? 'on' : ''}" data-n="mark" data-id="${id}" aria-pressed="${on}">${on ? '✓ ' : ''}${esc(l)}</button>`; };
     const row = (s, x) => {
-      const on = ok.has(x[0]), rp = ok.has(x[0] + 'r');
-      const src = !s.tr && x[2] === 2 && !on ? `<span class="nv-minis">${mini(x[0] + 'p', 'PowerPoint')}${mini(x[0] + 'w', s.f2 || 'Word')}</span>` : '';
-      const side = s.tr ? `<span class="nv-when ${!on && x[2] < hoy ? 'late' : ''}">${shortDate(x[2])}</span>`
-        : x[2] && on ? `<button type="button" class="nv-rev ${rp ? 'on' : ''}" data-n="mark" data-id="${x[0]}r" aria-pressed="${rp}">${rp ? '★ Repasado' : 'Repasar'}</button>` : '';
-      return `<div class="nv-row ${on ? 'done' : ''}">${tick(x[0], on, x[1])}<div class="nv-txt"><button type="button" data-n="mark" data-id="${x[0]}" tabindex="-1">${esc(x[1])}</button>${src}</div>${side}</div>`;
+      const on = ok.has(x[0]);
+      if (s.tr || !x[2]) return `<div class="nv-row ${on ? 'done' : ''}">${tick(x, on)}<div class="nv-txt"><button type="button" data-n="mark" data-id="${x[0]}" tabindex="-1">${esc(x[1])}</button></div>${s.tr ? `<span class="nv-when ${!on && x[2] < hoy ? 'late' : ''}">${shortDate(x[2])}</span>` : ''}</div>`;
+      const lv = navLvl(ok, x[0]);
+      return `<div class="nv-row tema ${on ? 'done' : ''}"><div class="nv-txt"><span class="nv-tt">${esc(x[1])}</span>${x[2] === 2 && lv < 2 ? `<span class="nv-minis">${mini(x[0] + 'p', 'PowerPoint')}${mini(x[0] + 'w', s.f2 || 'Word')}</span>` : ''}
+        <span class="nv-lv" role="group" aria-label="Nivel de ${esc(x[1])}">${NAV_L.map((l, i) => `<button type="button" class="${lv > i ? 'on l' + (i + 1) : ''}" data-n="lvl" data-id="${x[0]}" data-l="${i + 1}" aria-pressed="${lv > i}">${l}</button>`).join('')}</span></div></div>`;
     };
     const card = (s) => {
-      const h = cnt(s.i), full = h === s.i.length, open = !!S.navOpen[s.k];
-      let sub;
-      if (s.tr) { const nx = s.i.filter((x) => !ok.has(x[0])).sort((p, q) => (p[2] < q[2] ? -1 : 1))[0]; sub = nx ? 'Lo próximo, el ' + shortDate(nx[2]) : 'Todo entregado'; }
-      else { const dx = dDiff(hoy, s.ex); sub = dx < 0 ? 'Examen hecho' : shortDate(s.ex) + ' · ' + (dx === 0 ? 'es hoy' : dx === 1 ? 'mañana' : 'quedan ' + dx + ' días'); }
+      const open = !!S.navOpen[s.k]; let sub, tag;
+      if (s.tr) { const h = s.i.filter((x) => ok.has(x[0])).length, nx = s.i.filter((x) => !ok.has(x[0])).sort((p, q) => (p[2] < q[2] ? -1 : 1))[0]; sub = nx ? 'Lo próximo, el ' + shortDate(nx[2]) : 'Todo entregado'; tag = h + '/' + s.i.length; }
+      else {
+        const dx = dDiff(hoy, s.ex); sub = dx < 0 ? 'Examen hecho' : shortDate(s.ex) + ' · ' + (dx === 0 ? 'es hoy' : dx === 1 ? 'mañana' : 'quedan ' + dx + ' días');
+        const lv = s.i.filter((x) => x[2]).map((x) => navLvl(ok, x[0])), mn = Math.min(...lv), mx = Math.max(...lv);
+        tag = mn === 3 ? '★ Al 100 %' : mn === 2 ? 'Estudiada' : mn === 1 ? 'Vista' : mx > 0 ? 'Empezada' : 'Sin empezar';
+      }
       const items = s.tr ? s.i.slice().sort((p, q) => (p[2] < q[2] ? -1 : 1)) : s.i;
-      return `<article class="nv-sec nv-c-${s.k} ${open ? 'open' : ''}"><button type="button" class="nv-sum" data-n="open" data-k="${s.k}" aria-expanded="${open}">
-          <span class="nv-emo" aria-hidden="true">${NAV_E[s.k] || '📚'}</span><span class="nv-name"><b>${esc(s.n)}</b><span>${sub}</span></span><span class="nv-count">${full ? '✓' : h + '/' + s.i.length}</span>${icon('chev', 'chev')}</button>
-        <div class="nv-bar"><i style="width:${h / s.i.length * 100}%"></i></div>
+      return `<article class="nv-sec nv-c-${s.k} ${open ? 'open' : ''}" id="nv-${s.k}"><button type="button" class="nv-sum" data-n="open" data-k="${s.k}" aria-expanded="${open}">
+          <span class="nv-emo" aria-hidden="true">${NAV_E[s.k] || '📚'}</span><span class="nv-name"><b>${esc(s.n)}</b><span>${sub}</span></span><span class="nv-tag ${tag === 'Sin empezar' ? 'off' : ''}">${tag}</span>${icon('chev', 'chev')}</button>
         ${open ? `<div class="nv-list">${items.map((x) => row(s, x)).join('')}</div>` : ''}</article>`;
     };
     view.innerHTML = `<header class="head"><div><h1>Navidad</h1><p class="nv-lead">${left ? `Te quedan <b>${left}</b> ${left === 1 ? 'tema' : 'temas'} por estudiar` : '¡Todos los temas estudiados! 🎉'}</p></div></header>
       ${DEMO ? '<div class="demo-banner">Modo demo: no se guarda.</div>' : ''}${navErr ? '<button type="button" class="banner warnb" data-n="retry"><span style="flex:1"><b>Hay cambios sin guardar</b><span class="small">Toca para reintentar. No se pierden.</span></span></button>' : ''}
-      <div class="nv">${tr.map(card).join('')}${tr.length ? '<h2 class="nv-h2">Asignaturas</h2>' : ''}${exs.map(card).join('')}</div>`;
+      <div class="nv-page"><div class="nv-l">${navPanel(exs, tr, ok, plan, hoy)}${plan.length ? navCal(plan, ok, hoy) : ''}</div>
+      <div class="nv">${tr.map(card).join('')}<h2 class="nv-h2">Asignaturas</h2>${exs.map(card).join('')}</div></div>`;
   }
   view.addEventListener('click', (e) => {
     if (S.tab !== 'navidad') return;
@@ -2745,6 +2711,19 @@
     const b = e.target.closest('[data-n]'); if (!b) return;
     if (b.dataset.n === 'retry') return navSave();
     if (b.dataset.n === 'open') { const k = b.dataset.k, y = window.scrollY; S.navOpen[k] = !S.navOpen[k]; renderNavidad(); window.scrollTo(0, y); return; }
+    const n = b.dataset.n, keep = () => { const y = window.scrollY; renderNavidad(); window.scrollTo(0, y); };
+    if (n === 'goto') { S.navOpen[b.dataset.k] = true; renderNavidad(); const el = document.getElementById('nv-' + b.dataset.k); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (n === 'day') { S.navDay = b.dataset.v; return keep(); }
+    if (n === 'calm') { S.navCalM = b.dataset.v; if (S.navDay) S.navWk = mondayIso(S.navDay); return keep(); }
+    if (n === 'wk') { S.navWk = addDays(S.navWk, Number(b.dataset.d)); return keep(); }
+    if (n === 'lvl') {
+      const t = b.dataset.id, cur = navLvl(navSet(), t), q = Number(b.dataset.l), l = cur === q ? q - 1 : q; // tocar el nivel actual lo baja uno
+      const was = navSet().has(t); navP[t + 'v'] = l >= 1; navP[t] = l >= 2; navP[t + 'r'] = l >= 3; cSet('navp', navP); keep();
+      const sc = navRow('def').d.sec.find((x) => x.i.some((y) => y[0] === t)), nw = navSet();
+      if (l >= 2 && !was && sc.i.every((x) => nw.has(x[0]))) { toast('¡' + sc.n + ' completa! 🎉'); confetti(); }
+      else if (l === 3 && sc.i.filter((x) => x[2]).every((x) => nw.has(x[0] + 'r'))) { toast('¡' + sc.n + ' al 100 %! ⭐'); confetti(); }
+      clearTimeout(navTimer); navTimer = setTimeout(navSave, 700); return;
+    }
     const id = b.dataset.id, ok = navSet(), on = !ok.has(id), base = id.replace(/[rpw]$/, '');
     navP[id] = on;
     if (on && id === base + 'r') navP[base] = true;   // si está repasado, también está estudiado

@@ -3,7 +3,7 @@
   'use strict';
   const CFG = window.CONFIG || {};
   const DEMO = !CFG.API_URL;
-  const APP_VERSION = '5.4 · lista de Navidad';
+  const APP_VERSION = '5.5 · Navidad nueva';
   const LS = { pin: 'l2627.pin', sound: 'l2627.sound', theme: 'l2627.theme' };
   const $ = (s, el) => (el || document).querySelector(s);
   const view = $('#view'), tabs = $('#tabs'), sheet = $('#sheet'), toastEl = $('#toast'), timerEl = $('#timer'), fab = $('#fab');
@@ -132,6 +132,7 @@
   function heroId(tab) {
     if (store('get', 'l2627.hero') === 'off') return null;
     const v = visionCache(); if (!v) return null;
+    if (tab === 'navidad') return null; // esta pestaña tiene su propia portada
     const want = HERO_AREAS[tab];
     let pool = [];
     (v.cards || []).forEach((c) => { if (!want || want.includes(c.area)) pool = pool.concat(c.images || []); });
@@ -2677,7 +2678,6 @@
   // Se guarda en la hoja Carrera, en dos filas que no salen en la pestaña Carrera:
   //   nav:'def' → asignaturas y temas (la app solo la lee)   ·   nav:'ok' → lo marcado, p. ej. "v1 v1r c0p"
   // Marcas: v1 = estudiado · v1r = repasado · v1p = PowerPoint · v1w = Word o temario
-  S.navOpen = S.navOpen || null;
   let navP = cGet('navp') || {}, navBusy = false, navTimer = null, navErr = false; // cambios aún sin guardar
   const navRow = (k) => (S.car ? S.car.items.find((x) => x.d && x.d.nav === k) : null);
   const navSaved = () => { const o = navRow('ok'); return new Set(String((o && o.d.ok) || '').split(' ').filter(Boolean)); };
@@ -2707,47 +2707,44 @@
     if (!navErr && Object.keys(navP).length) navSave();
   }
   window.addEventListener('online', () => { if (S.pin && Object.keys(navP).length) navSave(); });
+  const NAV_E = { v: '📊', e: '💡', m: '📣', s: '📈', b: '🗄️', d: '🧭', c: '🕊️', t: '📦' };
+  S.navOpen = S.navOpen || {};
   function renderNavidad() {
     const def = navRow('def'), hoy = todayIso();
-    const head = `<header class="head"><div><div class="muted small">Hasta el 23 de enero</div><h1>Navidad</h1></div></header>`;
-    if (!def) { view.innerHTML = head + '<div class="card"><p class="bold">Todavía no hay lista</p><p class="muted small">Falta la fila con los temas en la hoja Carrera.</p></div>'; return; }
-    const secs = def.d.sec || [], ok = navSet();
-    const all = [].concat(...secs.map((s) => s.i)), done = all.filter((x) => ok.has(x[0])).length;
-    const temas = [].concat(...secs.filter((s) => !s.tr).map((s) => s.i.filter((x) => x[2])));
-    const temLeft = temas.filter((x) => !ok.has(x[0])).length;
-    const trab = [].concat(...secs.filter((s) => s.tr).map((s) => s.i)), trabLeft = trab.filter((x) => !ok.has(x[0])).length;
-    const next = secs.filter((s) => s.ex && s.ex >= hoy)[0], dn = next ? dDiff(hoy, next.ex) : null;
-    if (!S.navOpen) { S.navOpen = {}; secs.forEach((s) => { if (s.tr || s === next) S.navOpen[s.k] = true; }); }
-    const chip = (id, l) => { const on = ok.has(id); return `<button type="button" class="navchip ${on ? 'on' : ''}" data-n="mark" data-id="${id}" aria-pressed="${on}">${on ? '✓ ' : ''}${esc(l)}</button>`; };
-    const line = (s, x) => {
-      const on = ok.has(x[0]), rep = ok.has(x[0] + 'r');
-      const late = s.tr && !on && x[2] < hoy;
-      const chips = s.tr || !x[2] ? '' : `<span class="navchips">${x[2] === 2 ? chip(x[0] + 'p', 'PowerPoint') + chip(x[0] + 'w', s.f2 || 'Word') : ''}${chip(x[0] + 'r', 'Repasado')}</span>`;
-      return `<div class="task ntask ${on ? 'done' : ''} ${rep ? 'rep' : ''}"><button type="button" class="check sm ${on ? 'on' : ''}" data-n="mark" data-id="${x[0]}" aria-pressed="${on}" aria-label="${on ? 'Desmarcar' : 'Marcar hecho'}: ${esc(x[1])}">${on ? icon('check') : ''}</button>
-        <div class="nbody"><button type="button" class="ntext" data-n="mark" data-id="${x[0]}" tabindex="-1"><span class="tname">${esc(x[1])}</span></button>${chips}</div>
-        ${s.tr ? `<span class="due ${late ? 'late' : ''}">${shortDate(x[2])}</span>` : ''}</div>`;
+    if (!def) { view.innerHTML = '<header class="head"><h1>Navidad</h1></header><div class="card"><p class="bold">Todavía no hay lista</p><p class="muted small">Falta la fila con los temas en la hoja Carrera.</p></div>'; return; }
+    const secs = def.d.sec || [], ok = navSet(), cnt = (l) => l.filter((x) => ok.has(x[0])).length;
+    const all = [].concat(...secs.map((s) => s.i)), exs = secs.filter((s) => !s.tr), tr = secs.filter((s) => s.tr);
+    const left = [].concat(...exs.map((s) => s.i.filter((x) => x[2]))).filter((x) => !ok.has(x[0])).length;
+    const tick = (id, on, l) => `<button type="button" class="nv-tick ${on ? 'on' : ''}" data-n="mark" data-id="${id}" aria-pressed="${on}" aria-label="${on ? 'Desmarcar' : 'Marcar hecho'}: ${esc(l)}">${on ? icon('check') : ''}</button>`;
+    const mini = (id, l) => { const on = ok.has(id); return `<button type="button" class="nv-mini ${on ? 'on' : ''}" data-n="mark" data-id="${id}" aria-pressed="${on}">${on ? '✓ ' : ''}${esc(l)}</button>`; };
+    const row = (s, x) => {
+      const on = ok.has(x[0]), rp = ok.has(x[0] + 'r');
+      const src = !s.tr && x[2] === 2 && !on ? `<span class="nv-minis">${mini(x[0] + 'p', 'PowerPoint')}${mini(x[0] + 'w', s.f2 || 'Word')}</span>` : '';
+      const side = s.tr ? `<span class="nv-when ${!on && x[2] < hoy ? 'late' : ''}">${shortDate(x[2])}</span>`
+        : x[2] && on ? `<button type="button" class="nv-rev ${rp ? 'on' : ''}" data-n="mark" data-id="${x[0]}r" aria-pressed="${rp}">${rp ? '★ Repasado' : 'Repasar'}</button>` : '';
+      return `<div class="nv-row ${on ? 'done' : ''}">${tick(x[0], on, x[1])}<div class="nv-txt"><button type="button" data-n="mark" data-id="${x[0]}" tabindex="-1">${esc(x[1])}</button>${src}</div>${side}</div>`;
     };
-    view.innerHTML = `${head}
-      ${DEMO ? '<div class="demo-banner">Modo demo: no se guarda.</div>' : ''}
-      ${navErr ? '<button type="button" class="banner warnb" data-n="retry"><span style="flex:1"><b>Hay cambios sin guardar</b><span class="small">Toca para reintentar. No se pierden.</span></span></button>' : ''}
-      <div class="stats">
-        <div class="stat"><b>${temLeft}</b><span>temas por estudiar</span></div>
-        <div class="stat"><b>${trabLeft}</b><span>pasos de trabajos</span></div>
-        <div class="stat ${dn != null && dn <= 7 ? 'warn' : ''}"><b>${dn == null ? '🎉' : dn === 0 ? 'Hoy' : dn + ' d'}</b><span>${next ? 'para ' + esc(next.n) : 'exámenes hechos'}</span></div>
-      </div>
-      <div class="card"><div class="row between" style="margin-bottom:8px"><span class="bold">Llevas ${done} de ${all.length}</span><span class="small muted">${Math.round(done / Math.max(1, all.length) * 100)} %</span></div><div class="bar thick"><i style="width:${done / Math.max(1, all.length) * 100}%"></i></div></div>
-      <div class="nav-grid">${secs.map((s) => {
-        const h = s.i.filter((x) => ok.has(x[0])).length, dx = s.ex ? dDiff(hoy, s.ex) : null, full = h === s.i.length;
-        const sub = s.tr ? 'Con su fecha' : dx < 0 ? 'Examen hecho' : `Examen ${cap(wdName(s.ex)).slice(0, 3).toLowerCase()} ${shortDate(s.ex)} · ${dx === 0 ? 'hoy' : 'en ' + dx + ' d'}`;
-        return `<details class="card nsec ${full ? 'full' : ''}" data-k="${s.k}" ${S.navOpen[s.k] ? 'open' : ''}><summary><div class="row between"><span><b class="nname">${esc(s.n)}</b><span class="small muted nsub">${sub}</span></span><span class="row" style="gap:8px"><span class="small bold">${full ? '✓ ' : ''}${h}/${s.i.length}</span>${icon('chev', 'chev')}</span></div>
-          <div class="bar" style="margin-top:10px"><i style="width:${h / s.i.length * 100}%"></i></div></summary>
-          <div class="tlist" style="margin-top:6px">${s.i.map((x) => line(s, x)).join('')}</div></details>`; }).join('')}</div>`;
+    const card = (s) => {
+      const h = cnt(s.i), full = h === s.i.length, open = !!S.navOpen[s.k];
+      let sub;
+      if (s.tr) { const nx = s.i.filter((x) => !ok.has(x[0])).sort((p, q) => (p[2] < q[2] ? -1 : 1))[0]; sub = nx ? 'Lo próximo, el ' + shortDate(nx[2]) : 'Todo entregado'; }
+      else { const dx = dDiff(hoy, s.ex); sub = dx < 0 ? 'Examen hecho' : shortDate(s.ex) + ' · ' + (dx === 0 ? 'es hoy' : dx === 1 ? 'mañana' : 'quedan ' + dx + ' días'); }
+      const items = s.tr ? s.i.slice().sort((p, q) => (p[2] < q[2] ? -1 : 1)) : s.i;
+      return `<article class="nv-sec nv-c-${s.k} ${open ? 'open' : ''}"><button type="button" class="nv-sum" data-n="open" data-k="${s.k}" aria-expanded="${open}">
+          <span class="nv-emo" aria-hidden="true">${NAV_E[s.k] || '📚'}</span><span class="nv-name"><b>${esc(s.n)}</b><span>${sub}</span></span><span class="nv-count">${full ? '✓' : h + '/' + s.i.length}</span>${icon('chev', 'chev')}</button>
+        <div class="nv-bar"><i style="width:${h / s.i.length * 100}%"></i></div>
+        ${open ? `<div class="nv-list">${items.map((x) => row(s, x)).join('')}</div>` : ''}</article>`;
+    };
+    view.innerHTML = `<header class="head"><div><h1>Navidad</h1><p class="nv-lead">${left ? `Te quedan <b>${left}</b> ${left === 1 ? 'tema' : 'temas'} por estudiar` : '¡Todos los temas estudiados! 🎉'}</p></div></header>
+      ${DEMO ? '<div class="demo-banner">Modo demo: no se guarda.</div>' : ''}${navErr ? '<button type="button" class="banner warnb" data-n="retry"><span style="flex:1"><b>Hay cambios sin guardar</b><span class="small">Toca para reintentar. No se pierden.</span></span></button>' : ''}
+      <div class="nv">${tr.map(card).join('')}${tr.length ? '<h2 class="nv-h2">Asignaturas</h2>' : ''}${exs.map(card).join('')}</div>`;
   }
   view.addEventListener('click', (e) => {
     if (S.tab !== 'navidad') return;
     if (e.target.closest('[data-act="reload-nav"]')) return loadNavidad();
     const b = e.target.closest('[data-n]'); if (!b) return;
     if (b.dataset.n === 'retry') return navSave();
+    if (b.dataset.n === 'open') { const k = b.dataset.k, y = window.scrollY; S.navOpen[k] = !S.navOpen[k]; renderNavidad(); window.scrollTo(0, y); return; }
     const id = b.dataset.id, ok = navSet(), on = !ok.has(id), base = id.replace(/[rpw]$/, '');
     navP[id] = on;
     if (on && id === base + 'r') navP[base] = true;   // si está repasado, también está estudiado
@@ -2758,7 +2755,6 @@
     if (on && id !== base + 'p' && id !== base + 'w' && sec && !ok.has(base) && sec.i.every((x) => now.has(x[0]))) { toast('¡' + sec.n + ' completo! 🎉'); confetti(); }
     clearTimeout(navTimer); navTimer = setTimeout(navSave, 700);
   });
-  view.addEventListener('toggle', (e) => { const d = e.target; if (S.tab === 'navidad' && d.classList && d.classList.contains('nsec') && S.navOpen) S.navOpen[d.dataset.k] = d.open; }, true);
 
   // Si una pantalla falla al pintarse, se enseña el error en esa pantalla (y no se queda la anterior ni se cuelga)
   function guard(fn, act) {
